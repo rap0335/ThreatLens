@@ -16,7 +16,7 @@ export function barOption(items: DistItem[], color = '#2563eb', valueLabel = 'Ev
       axisPointer: { type: 'shadow' },
       backgroundColor: '#0f172a',
       borderWidth: 0,
-      textStyle: { color: '#f8fafc', fontSize: 12 },
+       textStyle: { color: '#f8fafc', fontSize: 12 },
       formatter: (params: unknown) => {
         const p = (params as { name: string; value: number }[])[0];
         return `<b>${p.name}</b><br/>${p.value.toLocaleString()} ${valueLabel}`;
@@ -261,6 +261,7 @@ export function mapOption(countries: DistItem[]): EChartsOption {
     if (featureName) data.push({ name: featureName, value: c.value, displayName: c.name });
   }
   return {
+    backgroundColor: '#101923',
     animationDuration: 500,
     tooltip: {
       trigger: 'item',
@@ -289,7 +290,7 @@ export function mapOption(countries: DistItem[]): EChartsOption {
       realtime: false,
       text: ['High', 'Low'],
       textGap: 8,
-      textStyle: { color: '#475569', fontSize: 10, fontWeight: 600 },
+       textStyle: { color: '#cbd5e1', fontSize: 10, fontWeight: 600 },
       inRange: { color: MAP_RAMP },
       formatter: (value: number) => Number(value).toLocaleString(),
     },
@@ -309,14 +310,14 @@ export function mapOption(countries: DistItem[]): EChartsOption {
         data,
         label: { show: false },
         itemStyle: {
-          areaColor: '#e9eef5',
-          borderColor: '#7c8aa0',
-          borderWidth: 0.7,
-          shadowColor: 'rgba(15, 23, 42, 0.08)',
+           areaColor: '#1b2a3a',
+           borderColor: '#53687b',
+           borderWidth: 0.7,
+           shadowColor: 'rgba(0, 0, 0, 0.35)',
           shadowBlur: 2,
         },
         emphasis: {
-          label: { show: true, color: '#0f172a', fontSize: 11, fontWeight: 700 },
+           label: { show: true, color: '#f8fafc', fontSize: 11, fontWeight: 700 },
           itemStyle: {
             areaColor: '#fff176',
             borderColor: '#0f172a',

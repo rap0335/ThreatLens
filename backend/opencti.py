@@ -314,21 +314,33 @@ class OpenCTIClient:
             + counts.get("Data-Source", {}).get("total", 0)
             + counts.get("Data-Component", {}).get("total", 0)
         )
+        mb_core = self._count_label("malware-bazaar", False)
+        mb_obs = self._count_label("malware-bazaar", True)
         rows = [
-            ("Ransomware.live", ("ransomware.live",), report_total("ransomware.live"), "reports"),
-            ("threat-intel.xyz", ("threat-intel.xyz",), report_total("threat-intel.xyz"), "reports"),
-            ("MISP Feed · CIRCL OSINT", ("misp feed", "circl"), report_total("eset"), "reports"),
-            ("MISP Server", ("misp",), 0, "published events"),
-            ("MalwareBazaar", ("malwarebazaar",), malware_bazaar_records, "labeled records"),
-            ("MITRE ATT&CK", ("mitre",), mitre, "knowledge objects"),
+            ("Ransomware.live", ("ransomware.live",), report_total("ransomware.live"), "reports",
+             {"reports": report_total("ransomware.live")}),
+            ("threat-intel.xyz", ("threat-intel.xyz",), report_total("threat-intel.xyz"), "reports",
+             {"reports": report_total("threat-intel.xyz")}),
+            ("MISP Feed · CIRCL OSINT", ("misp feed", "circl"), report_total("eset"), "reports",
+             {"reports": report_total("eset")}),
+            ("MISP Server", ("misp",), 0, "published events",
+             {"reports": 0, "indicators": 0, "observables": 0}),
+            ("MalwareBazaar", ("malwarebazaar",), malware_bazaar_records, "labeled records",
+             {"malware": mb_core, "observables": mb_obs, "artifacts": 0}),
+            ("MITRE ATT&CK", ("mitre",), mitre, "knowledge objects",
+             {k.lower().replace("-", "_"): counts.get(k, {}).get("total", 0)
+              for k in ("Malware", "Intrusion-Set", "Attack-Pattern", "Tool",
+                        "Course-Of-Action", "Data-Source", "Data-Component")}),
             ("Reference Datasets", ("reference",), (
                 counts.get("Country", {}).get("total", 0)
                 + counts.get("Sector", {}).get("total", 0)
                 + counts.get("Organization", {}).get("total", 0)
-            ), "reference objects"),
+            ), "reference objects",
+             {k.lower(): counts.get(k, {}).get("total", 0)
+              for k in ("Country", "Sector", "Organization")}),
         ]
         out = []
-        for name, aliases, value, unit in rows:
+        for name, aliases, value, unit, object_totals in rows:
             c = connector(*aliases)
             out.append({
                 "name": name,
@@ -337,6 +349,8 @@ class OpenCTIClient:
                 "active": bool(c and c.get("active")),
                 "status": (c or {}).get("status", "not_configured"),
                 "last_seen_at": (c or {}).get("last_seen_at"),
+                "total_records": int(sum(object_totals.values())),
+                "object_totals": object_totals,
             })
         return out
 

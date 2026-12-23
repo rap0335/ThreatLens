@@ -10,6 +10,8 @@ import datetime as dt
 import json
 import os
 import sqlite3
+import time
+import urllib.request
 import uuid
 from pathlib import Path
 from typing import Any
@@ -38,6 +40,7 @@ app.add_middleware(
 )
 
 _client: OpenCTIClient | None = None
+_feed_metrics_cache: tuple[float, list[dict[str, Any]]] | None = None
 
 
 def oc() -> OpenCTIClient:
@@ -45,6 +48,53 @@ def oc() -> OpenCTIClient:
     if _client is None:
         _client = OpenCTIClient()
     return _client
+
+
+def _public_feed_metrics() -> list[dict[str, Any]]:
+    """Read small public feed indexes server-side for transparent coverage.
+
+    These are deliberately reported as feed entries/metadata, not as OpenCTI
+    objects: an entry becomes an indicator only after its connector imports it.
+    """
+    global _feed_metrics_cache
+    if _feed_metrics_cache and time.time() - _feed_metrics_cache[0] < 900:
+        return _feed_metrics_cache[1]
+
+    def fetch(url: str) -> str:
+        req = urllib.request.Request(url, headers={"User-Agent": "ThreatLens/0.2"})
+        with urllib.request.urlopen(req, timeout=5) as response:
+            return response.read().decode("utf-8", errors="replace")
+
+    results: list[dict[str, Any]] = []
+    try:
+        text = fetch("https://raw.githubusercontent.com/openphish/public_feed/refs/heads/main/feed.txt")
+        n = sum(1 for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#"))
+        results.append({"name": "OpenPhish Public Feed", "total_records": n,
+                        "object_totals": {"feed_entries": n}})
+    except Exception:
+        results.append({"name": "OpenPhish Public Feed", "total_records": 0,
+                        "object_totals": {"feed_entries": 0}})
+    try:
+        text = fetch("https://sslbl.abuse.ch/blacklist/sslblacklist.csv")
+        n = sum(1 for line in text.splitlines()
+                if line.strip() and not line.lstrip().startswith("#")
+                and len(line.split(",")) >= 2)
+        results.append({"name": "abuse.ch SSL Blacklist", "total_records": n,
+                        "object_totals": {"certificates": n}})
+    except Exception:
+        results.append({"name": "abuse.ch SSL Blacklist", "total_records": 0,
+                        "object_totals": {"certificates": 0}})
+    try:
+        text = fetch("https://raw.githubusercontent.com/MISP/MISP/2.5/app/files/feed-metadata/defaults.json")
+        payload = json.loads(text)
+        n = len(payload) if isinstance(payload, list) else 0
+        results.append({"name": "MISP Feed Metadata", "total_records": n,
+                        "object_totals": {"feed_metadata": n}})
+    except Exception:
+        results.append({"name": "MISP Feed Metadata", "total_records": 0,
+                        "object_totals": {"feed_metadata": 0}})
+    _feed_metrics_cache = (time.time(), results)
+    return results
 
 
 # ------------------------------------------------------------------ providers
@@ -310,11 +360,46 @@ INTEGRATION_CATALOG: list[dict[str, Any]] = [
         "tabs": ["Locations", "Sectors", "Organizations"],
         "description": "Reference locations, sectors and organizational entities used to normalize intelligence.",
     },
+    {
+        "key": "openphish",
+        "name": "OpenPhish Public Feed",
+        "kind": "Phishing URL feed",
+        "connector_name": "OpenPhish",
+        "match": None,
+        "author_tokens": ["openphish"],
+        "tabs": ["Indicators", "Observables"],
+        "description": "Public phishing URL feed; entries are normalized as URL indicators when the connector is enabled.",
+    },
+    {
+        "key": "sslbl",
+        "name": "abuse.ch SSL Blacklist",
+        "kind": "SSL certificate intelligence",
+        "connector_name": "Abuse.ch SSL Blacklist",
+        "match": None,
+        "author_tokens": ["sslbl", "abuse"],
+        "tabs": ["Indicators", "Observables"],
+        "description": "abuse.ch SSLBL certificate fingerprint feed. The legacy IP list is deprecated upstream.",
+    },
+    {
+        "key": "misp-feed-metadata",
+        "name": "MISP Feed Metadata",
+        "kind": "Feed catalog",
+        "connector_name": None,
+        "match": None,
+        "author_tokens": ["misp"],
+        "tabs": ["Reports", "Indicators", "Observables"],
+        "description": "MISP's maintained feed-metadata catalog, exposed as source coverage for feed configuration and provenance.",
+    },
 ]
 
 
-def _integration_rows(connectors: list[dict[str, Any]], authors: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _integration_rows(
+    connectors: list[dict[str, Any]],
+    authors: list[dict[str, Any]],
+    coverage: list[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
     rows = []
+    coverage_by_name = {str(x.get("name", "")).lower(): x for x in (coverage or [])}
     for item in INTEGRATION_CATALOG:
         conn = _find_connector(connectors, item["key"], item.get("connector_name"), item.get("match"))
         tokens = [t.lower() for t in item.get("author_tokens", [])]
@@ -328,6 +413,13 @@ def _integration_rows(connectors: list[dict[str, Any]], authors: list[dict[str, 
         else:
             status = "not_configured"
             active = False
+        coverage_row = next(
+            (v for name, v in coverage_by_name.items()
+             if item["name"].lower() in name or name in item["name"].lower()),
+            None,
+        )
+        object_totals = dict((coverage_row or {}).get("object_totals") or {})
+        total_records = int((coverage_row or {}).get("total_records") or sum(object_totals.values()))
         rows.append({
             "key": item["key"],
             "name": item["name"],
@@ -340,6 +432,8 @@ def _integration_rows(connectors: list[dict[str, Any]], authors: list[dict[str, 
             "connector_name": conn.get("name") if conn else None,
             "last_seen_at": conn.get("last_seen_at") if conn else None,
             "author_reports": author_reports,
+            "total_records": total_records,
+            "object_totals": object_totals,
         })
     return rows
 
@@ -353,7 +447,9 @@ def sources() -> dict[str, Any]:
     except OpenCTIError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
-    integrations = _integration_rows(connectors, authors)
+    feed_metrics = _public_feed_metrics()
+    coverage = list(o.get("source_coverage") or []) + feed_metrics
+    integrations = _integration_rows(connectors, authors, coverage)
     pending = []
     for key, name, match, note_missing in [
         ("misp-server", "MISP Server", "misp_server",
@@ -385,6 +481,7 @@ def sources() -> dict[str, Any]:
         "pending": pending,
         "authors": authors,
         "integrations": integrations,
+        "feed_metrics": feed_metrics,
         "generated_at": now_iso(),
     }
 

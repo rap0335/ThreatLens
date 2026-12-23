@@ -43,6 +43,8 @@ export default function Sources() {
   const active = data.connectors.filter((c) => c.active).length;
   const totalReports = data.authors.reduce((sum, a) => sum + a.value, 0);
   const integrations = data.integrations || [];
+  const totalRecords = integrations.reduce((sum, item) => sum + (item.total_records || 0), 0);
+  const objectLabel = (key: string) => key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
   return (
     <div className="page">
@@ -56,7 +58,7 @@ export default function Sources() {
 
       <div className="stat-grid">
         <div className="stat-card panel"><span className="stat-icon blue"><Database size={18} /></span><div><span className="stat-label">Active connectors</span><strong>{active}</strong><span className="stat-note">{healthy} healthy</span></div></div>
-        <div className="stat-card panel"><span className="stat-icon violet"><Activity size={18} /></span><div><span className="stat-label">Report records</span><strong>{formatNumber(totalReports)}</strong><span className="stat-note">across {data.authors.length} source authors</span></div></div>
+         <div className="stat-card panel"><span className="stat-icon violet"><Activity size={18} /></span><div><span className="stat-label">Unified records</span><strong>{formatNumber(totalRecords || totalReports)}</strong><span className="stat-note">reports, indicators, observables, malware and feed entries</span></div></div>
         <div className="stat-card panel"><span className="stat-icon amber"><Clock size={18} /></span><div><span className="stat-label">Pending integrations</span><strong>{data.pending.length}</strong><span className="stat-note">{data.pending.length ? 'awaiting configuration or activation' : 'all planned integrations active'}</span></div></div>
       </div>
 
@@ -80,9 +82,13 @@ export default function Sources() {
                 </span>
               </div>
               <p className="integration-desc">{item.description}</p>
-              <div className="integration-meta">
-                <span>{item.author_reports.toLocaleString()} report(s)</span>
-                {item.last_seen_at && <span>last seen {formatDate(item.last_seen_at, true)}</span>}
+               <div className="integration-meta">
+                 <span className="integration-total">{formatNumber(item.total_records)} total record(s)</span>
+                 {Object.entries(item.object_totals || {}).filter(([, value]) => value > 0).slice(0, 5).map(([key, value]) => (
+                   <span key={key}>{formatNumber(value)} {objectLabel(key)}</span>
+                 ))}
+                 {!Object.values(item.object_totals || {}).some((value) => value > 0) && item.author_reports > 0 && <span>{formatNumber(item.author_reports)} Reports</span>}
+                 {item.last_seen_at && <span>last seen {formatDate(item.last_seen_at, true)}</span>}
                 {item.connector_name && <span className="type-chip">{item.connector_name}</span>}
               </div>
               <div className="integration-tabs" aria-label={`${item.name} tabs`}>

@@ -53,6 +53,8 @@ export interface SourceCoverage {
   active: boolean;
   status: string;
   last_seen_at: string | null;
+  total_records?: number;
+  object_totals?: Record<string, number>;
 }
 
 export interface EntityItem {
@@ -125,6 +127,8 @@ export interface IntegrationRow {
   connector_name: string | null;
   last_seen_at: string | null;
   author_reports: number;
+  total_records: number;
+  object_totals: Record<string, number>;
 }
 
 export interface Provider {
@@ -183,6 +187,7 @@ export interface SourcesResponse {
   pending: PendingSource[];
   authors: DistItem[];
   integrations?: IntegrationRow[];
+  feed_metrics?: SourceCoverage[];
   generated_at: string;
 }
 
