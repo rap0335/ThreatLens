@@ -211,7 +211,7 @@ export default function Overview() {
             <div className="map-rank-wrap" aria-label="Top targeted countries">
               <div className="map-rank-head">
                 <span>Top targeted countries</span>
-                <span className="map-rank-key"><em style={{ background: '#fff59d' }} /> low <em style={{ background: '#f4511e' }} /> med <em style={{ background: '#b71c1c' }} /> high</span>
+                <span className="map-rank-key"><em style={{ background: '#fff59d' }} /> low <em style={{ background: '#fb8c00' }} /> med <em style={{ background: '#b71c1c' }} /> high</span>
               </div>
               <ol className="map-rank">
                 {topCountries.map((c, i) => (

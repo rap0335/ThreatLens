@@ -264,12 +264,16 @@ export interface AiBrief {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     ...init,
+    credentials: 'same-origin',
     headers: {
       'Content-Type': 'application/json',
       ...(init?.headers || {}),
     },
   });
   if (!res.ok) {
+    if (res.status === 401 && !path.startsWith('/api/auth/')) {
+      window.dispatchEvent(new Event('threatlens-session-expired'));
+    }
     let message = `${res.status} ${res.statusText}`;
     try {
       const body = await res.json();
@@ -284,6 +288,17 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  session: () => request<{ authenticated: boolean; username: string | null }>('/api/auth/session'),
+  login: (username: string, password: string) =>
+    request<{ authenticated: boolean; username: string }>('/api/auth/login', {
+      method: 'POST', body: JSON.stringify({ username, password }),
+    }),
+  logout: () => request<{ authenticated: boolean }>('/api/auth/logout', { method: 'POST' }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<{ changed: boolean; reauthenticate: boolean }>('/api/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+    }),
   overview: () => request<OverviewData>('/api/overview'),
   entities: (slug: string, params: { search?: string; limit?: number; after?: string } = {}) => {
     const q = new URLSearchParams();

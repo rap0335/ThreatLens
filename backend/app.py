@@ -7,9 +7,6 @@ server-side GraphQL API during the transition phase.
 from __future__ import annotations
 
 import datetime as dt
-import base64
-import binascii
-import hmac
 import json
 import re
 import os
@@ -27,6 +24,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from opencti import OpenCTIClient, OpenCTIError
+from auth import COOKIE_NAME, SESSION_SECONDS, SessionAuth
 
 APP_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.environ.get("THREATLENS_DATA_DIR", str(APP_DIR / "data")))
@@ -34,40 +32,49 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 DB_PATH = Path(os.environ.get("THREATLENS_DB_PATH", str(DATA_DIR / "platform.db")))
 STATIC_DIR = APP_DIR / "frontend" / "dist"
 
-app = FastAPI(title="ThreatLens Platform API", version="0.2.0")
+app = FastAPI(title="ThreatLens Platform API", version="0.2.0",
+              docs_url=None, redoc_url=None, openapi_url=None)
 
-AUTH_USER = os.environ.get("THREATLENS_AUTH_USER", "admin")
 AUTH_PASSWORD_FILE = os.environ.get("THREATLENS_AUTH_PASSWORD_FILE", "")
-# Fail closed: a missing password must never silently expose CTI data.
 if not AUTH_PASSWORD_FILE:
     raise RuntimeError("THREATLENS_AUTH_PASSWORD_FILE is required")
-AUTH_PASSWORD = Path(AUTH_PASSWORD_FILE).read_text(encoding="utf-8").strip()
-if len(AUTH_PASSWORD) < 24:
-    raise RuntimeError("ThreatLens authentication password must be at least 24 characters")
+AUTH_USER = os.environ.get("THREATLENS_AUTH_USER", "admin")
+auth = SessionAuth(Path(AUTH_PASSWORD_FILE), DB_PATH, AUTH_USER)
+
+
+def _session_cookie(response: JSONResponse, token: str) -> None:
+    response.set_cookie(
+        COOKIE_NAME, token, max_age=SESSION_SECONDS, httponly=True,
+        secure=True, samesite="strict", path="/",
+    )
+
+
+def _check_origin(request: Request) -> None:
+    origin = request.headers.get("origin")
+    if origin and origin != str(request.base_url).rstrip("/"):
+        raise HTTPException(status_code=403, detail="Cross-origin request refused")
+    if request.headers.get("sec-fetch-site") == "cross-site":
+        raise HTTPException(status_code=403, detail="Cross-site request refused")
 
 
 @app.middleware("http")
-async def require_basic_auth(request: Request, call_next):
-    if request.url.path == "/api/health":
-        return await call_next(request)
-    authorization = request.headers.get("Authorization", "")
-    valid = False
-    if authorization.startswith("Basic "):
-        try:
-            decoded = base64.b64decode(authorization[6:], validate=True).decode("utf-8")
-            username, password = decoded.split(":", 1)
-            valid = hmac.compare_digest(username, AUTH_USER) and hmac.compare_digest(password, AUTH_PASSWORD)
-        except (ValueError, UnicodeError, binascii.Error):
-            pass
-    if not valid:
-        return JSONResponse(
-            {"detail": "Authentication required"},
-            status_code=401,
-            headers={"WWW-Authenticate": 'Basic realm="ThreatLens", charset="UTF-8"',
-                     "Cache-Control": "no-store"},
-        )
+async def require_session(request: Request, call_next):
+    path = request.url.path
+    if not path.startswith("/api/") or path in {
+        "/api/health", "/api/auth/session", "/api/auth/login",
+    }:
+        response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        return response
+    token = request.cookies.get(COOKIE_NAME)
+    if not auth.valid(token):
+        return JSONResponse({"detail": "Sign in required"}, status_code=401,
+                            headers={"Cache-Control": "no-store"})
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"
+    if path not in {"/api/auth/logout", "/api/auth/change-password"}:
+        auth.renew(token)
+        _session_cookie(response, token)
     return response
 
 _client: OpenCTIClient | None = None
@@ -223,6 +230,16 @@ seed_dashboards()
 
 
 # ------------------------------------------------------------------ schemas
+class LoginInput(BaseModel):
+    username: str = Field(min_length=1, max_length=120)
+    password: str = Field(min_length=1, max_length=256)
+
+
+class PasswordChangeInput(BaseModel):
+    current_password: str = Field(min_length=1, max_length=256)
+    new_password: str = Field(min_length=16, max_length=256)
+
+
 class DashboardCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     description: str = Field(default="", max_length=500)
@@ -261,6 +278,51 @@ def _dashboard_row(row: sqlite3.Row) -> dict[str, Any]:
 
 
 # ------------------------------------------------------------------ API core
+@app.get("/api/auth/session")
+def auth_session(request: Request) -> dict[str, Any]:
+    authenticated = auth.valid(request.cookies.get(COOKIE_NAME))
+    return {"authenticated": authenticated, "username": AUTH_USER if authenticated else None}
+
+
+@app.post("/api/auth/login")
+def auth_login(request: Request, payload: LoginInput) -> JSONResponse:
+    _check_origin(request)
+    client_ip = request.client.host if request.client else "unknown"
+    if auth.limited(client_ip):
+        raise HTTPException(status_code=429, detail="Too many attempts; try again in five minutes")
+    if not auth.verify(payload.username, payload.password):
+        auth.failed(client_ip)
+        raise HTTPException(status_code=401, detail="Invalid username or password")
+    auth.clear_failures(client_ip)
+    token = auth.issue()
+    response = JSONResponse({"authenticated": True, "username": AUTH_USER})
+    _session_cookie(response, token)
+    return response
+
+
+@app.post("/api/auth/logout")
+def auth_logout(request: Request) -> JSONResponse:
+    _check_origin(request)
+    auth.revoke(request.cookies.get(COOKIE_NAME))
+    response = JSONResponse({"authenticated": False})
+    response.delete_cookie(COOKIE_NAME, path="/", secure=True, httponly=True, samesite="strict")
+    return response
+
+
+@app.post("/api/auth/change-password")
+def auth_change_password(request: Request, payload: PasswordChangeInput) -> JSONResponse:
+    _check_origin(request)
+    try:
+        changed = auth.change_password(payload.current_password, payload.new_password)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if not changed:
+        raise HTTPException(status_code=400, detail="Current password is incorrect")
+    response = JSONResponse({"changed": True, "reauthenticate": True})
+    response.delete_cookie(COOKIE_NAME, path="/", secure=True, httponly=True, samesite="strict")
+    return response
+
+
 @app.get("/api/health")
 def health() -> dict[str, Any]:
     try:
@@ -723,7 +785,7 @@ def platform_settings() -> dict[str, Any]:
         "security": {
             "secrets_server_side": True,
             "token_exposed_to_browser": False,
-            "auth_mode": "HTTPS with mandatory HTTP Basic authentication",
+            "auth_mode": "HTTPS with revocable server-side session login",
             "active_connectors": active_connectors,
             "total_connectors": len(connectors),
             "marking_definitions": len(markings),
@@ -988,5 +1050,5 @@ def spa(full_path: str):
         return FileResponse(index)
     return JSONResponse({
         "message": "ThreatLens API is running, but frontend/dist has not been built.",
-        "api": ["/api/health", "/api/overview", "/api/entities/reports", "/api/sources", "/api/dashboards", "/docs"],
+        "api": ["/api/health", "/api/auth/login", "/api/overview", "/api/entities/reports", "/api/sources", "/api/dashboards"],
     })

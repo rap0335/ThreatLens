@@ -46,7 +46,7 @@ function mapStyle(dark: boolean): StyleSpecification {
       filter: ['==', ['get', 'kind'], 'country'],
       layout: { 'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name']],
         'text-font': ['Roboto Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 2, 10, 6, 14] },
-      paint: { 'text-color': label, 'text-halo-color': bg, 'text-halo-width': dark ? 0.5 : 0.1 } },
+      paint: { 'text-color': label, 'text-halo-color': label, 'text-halo-width': 0 } },
     { id: 'places-city', type: 'symbol', source: 'protomaps', 'source-layer': 'places',
       filter: ['==', ['get', 'kind'], 'locality'], minzoom: 5,
       layout: { 'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name']],
@@ -139,9 +139,9 @@ export default function ThreatMap({ countries, onCountryClick, height = 440 }: P
         data: { type: 'FeatureCollection', features } as never,
       });
       map.addLayer({ id: 'threatlens-targets-fill', type: 'fill', source: 'threatlens-targets',
-        paint: { 'fill-color': ['get', 'color'], 'fill-opacity': dark ? 0.42 : 0.5 } }, 'places-country');
+        paint: { 'fill-color': ['get', 'color'], 'fill-opacity': dark ? 0.1 : 0.5 } });
       map.addLayer({ id: 'threatlens-targets-outline', type: 'line', source: 'threatlens-targets',
-        paint: { 'line-color': ['get', 'color'], 'line-width': 1.2 } }, 'places-country');
+        paint: { 'line-color': ['get', 'color'], 'line-width': 1 } });
       map.on('mouseenter', 'threatlens-targets-fill', () => { map.getCanvas().style.cursor = 'pointer'; });
       map.on('mouseleave', 'threatlens-targets-fill', () => { map.getCanvas().style.cursor = ''; });
       map.on('click', 'threatlens-targets-fill', (event) => {

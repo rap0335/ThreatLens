@@ -21,8 +21,8 @@ map and phase plan.
 ## How the data connection works
 
 ```
-Browser (ThreatLens SPA over HTTPS, HTTP Basic sign-in)
-   |  /api/*  (Basic credentials over TLS; no OpenCTI token)
+Browser (ThreatLens SPA over HTTPS, sign-in and profile)
+   |  /api/*  (revocable HttpOnly session cookie; no OpenCTI token)
    v
  ThreatLens Control API  (FastAPI HTTPS, 0.0.0.0:8095)
    |  server-side aggregation + 20-60s cache
@@ -122,8 +122,8 @@ Environment variables:
 | `OPENCTI_ENV_FILE` | `/home/cti/opencti/.env` | File containing `OPENCTI_ADMIN_TOKEN` |
 | `OPENCTI_URL` | `http://127.0.0.1:8080` | Data engine GraphQL endpoint |
 | `THREATLENS_DATA_DIR` | `<repo>/data` | SQLite dashboard store directory |
-| `THREATLENS_AUTH_PASSWORD_FILE` | required | Path to a private file containing a strong HTTP Basic password (minimum 24 characters) |
-| `THREATLENS_AUTH_USER` | `admin` | HTTP Basic account name |
+| `THREATLENS_AUTH_PASSWORD_FILE` | required | Private bootstrap credential (minimum 24 characters); profile password changes replace it with a salted scrypt hash |
+| `THREATLENS_AUTH_USER` | `admin` | Operator account name |
 | `OLLAMA_URL` | unset | When set, `/api/ai/chat` proxies to a local-only model |
 | `THREATLENS_AI_MODEL` | `qwen2.5:7b` | Local model name |
 
@@ -140,9 +140,13 @@ systemctl --user enable --now threatlens-platform.service
 ```
 
 The service listens on HTTPS `0.0.0.0:8095` (`OPENCTI_URL=http://127.0.0.1:8080`)
-and protects both the SPA and `/api/*` with an HTTP Basic sign-in. The health
-endpoint is intentionally exempt for monitoring. The VM stores its self-signed
-certificate and generated login password under `/home/cti/.config/threatlens/`
+and protects CTI API routes with a revocable, 71-hour sliding session. The
+sign-in screen and static SPA assets are public; the health endpoint is
+intentionally exempt for monitoring. The profile menu offers appearance,
+password changes and server-side logout. Password changes revoke all sessions,
+including the current one. Session cookies are Secure, HttpOnly and SameSite
+Strict, and only token hashes are persisted in SQLite. The VM stores its
+self-signed certificate and initial generated login password under `/home/cti/.config/threatlens/`
 (not in Git). The certificate has IP SANs for `10.100.120.52` and `127.0.0.1`.
 The Command Center and dashboard world maps use OpenCTI's bundled PMTiles
 basemap and country geometry through authenticated same-origin `/api/map/*`
@@ -157,15 +161,18 @@ selection it follows the operating system preference. The map uses OpenCTI's
 light and dark palettes, while charts and other ThreatLens surfaces follow the
 same selection.
 Browsers must explicitly trust this self-signed certificate; use a proper
-internal-CA certificate when available. To retrieve the password **on the VM**,
-run `sudo cat /home/cti/.config/threatlens/auth-password` in a private terminal.
-Do not send it in chat or commit it. The service unit contains the TLS paths.
+internal-CA certificate when available. Before the first password change, the
+bootstrap password can be retrieved **on the VM** with
+`sudo cat /home/cti/.config/threatlens/auth-password` in a private terminal.
+After a profile password change that file contains only a hash; the new password
+must be kept in a password manager. Never commit it. The service unit contains
+the TLS paths.
 
 ### Access map (2026-12-23)
 
 | Surface | URL | Notes |
 | --- | --- | --- |
-| ThreatLens Platform | `https://10.100.120.52:8095/` | Self-signed TLS + HTTP Basic authentication; browser trust warning until certificate is trusted |
+| ThreatLens Platform | `https://10.100.120.52:8095/` | Self-signed TLS + session login and profile; browser trust warning until certificate is trusted |
 | OpenCTI engine UI / GraphQL | `http://10.100.120.52:8080/` | Restored to public `0.0.0.0:8080`; also used as internal data engine |
 | Local MISP server | `http://127.0.0.1:8083/` on the VM | Compose project `misp`; loopback only; use `ssh -N -L 8083:127.0.0.1:8083 cti` and open `http://127.0.0.1:8083/` |
 | ThreatLens v1 fallback | `http://127.0.0.1:8081/` on the VM | Untouched legacy fallback |

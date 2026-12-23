@@ -241,7 +241,8 @@ export function heatmapOption(points: HeatPoint[]): EChartsOption {
 }
 
 // Yellow-to-red targeting intensity ramp (low -> high).
-export const MAP_RAMP = ['#fff59d', '#ffe082', '#ffd54f', '#ffca28', '#ffa726', '#fb8c00', '#f4511e', '#e53935', '#c62828', '#b71c1c'];
+// OpenCTI Community Edition LocationMiniMapTargets threat intensity colors.
+export const MAP_RAMP = ['#fff59d', '#ffe082', '#ffb300', '#ffb74d', '#fb8c00', '#d95f00', '#e64a19', '#f44336', '#d32f2f', '#b71c1c'];
 
 /** Pick the ramp colour for a country value relative to the dataset maximum. */
 export function mapColor(value: number, max: number): string {

@@ -9,6 +9,8 @@ import {
   FolderKanban,
   LayoutDashboard,
   LayoutGrid,
+  LogOut,
+  Monitor,
   Moon,
   Plug,
   SearchCheck,
@@ -16,6 +18,7 @@ import {
   ShieldAlert,
   Sun,
   Target,
+  UserRound,
   Wifi,
   WifiOff,
 } from 'lucide-react';
@@ -27,6 +30,7 @@ import Sources from './pages/Sources';
 import Assistant from './pages/Assistant';
 import DataPage from './pages/DataPage';
 import SettingsPage from './pages/SettingsPage';
+import Profile from './pages/Profile';
 import { InvestigationsPage, PirPage } from './pages/WorkspacePages';
 import { ENTITY_GROUPS, findEntityTab, navigate, useLocation } from './router';
 import { useTheme } from './theme';
@@ -81,12 +85,32 @@ const SETTINGS_LINKS = [
   { slug: 'file-indexing', label: 'File indexing', path: '/settings/file-indexing' },
 ];
 
-export default function App() {
-  const { theme, setTheme } = useTheme();
+export default function App({ username, onLogout, onPasswordChanged }: {
+  username: string;
+  onLogout: () => Promise<void>;
+  onPasswordChanged: () => void;
+}) {
+  const { preference, setPreference } = useTheme();
   const loc = useLocation();
   const path = loc.split('?')[0] || '/';
   const [online, setOnline] = useState<boolean | null>(null);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [profileError, setProfileError] = useState('');
+
+  useEffect(() => {
+    const close = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setProfileOpen(false);
+    };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, []);
+
+  async function signOut() {
+    setProfileError('');
+    try { await onLogout(); }
+    catch { setProfileError('Could not log out. Check your connection and retry.'); }
+  }
 
   useEffect(() => {
     let mounted = true;
@@ -129,6 +153,8 @@ export default function App() {
   else if (path.startsWith('/data/')) page = <DataPage path={path} />;
   else if (path.startsWith('/settings/')) page = <SettingsPage path={path} />;
   else if (path.startsWith('/assistant')) page = <Assistant />;
+  else if (path === '/profile') page = <Profile username={username} onLogout={signOut}
+    onPasswordChanged={onPasswordChanged} logoutError={profileError} />;
   else page = <Overview />;
 
   return (
@@ -250,16 +276,36 @@ export default function App() {
         </nav>
 
         <div className="sidebar-footer">
-          <button
-            className="theme-toggle"
-            type="button"
-            aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
-            aria-pressed={theme === 'dark'}
-            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-          >
-            {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-            <span>{theme === 'dark' ? 'Light theme' : 'Dark theme'}</span>
-          </button>
+          <div className="profile-control">
+            {profileOpen && <div className="profile-menu">
+              <div className="profile-menu-head"><UserRound size={20} /><div><strong>{username}</strong>
+                <small>ThreatLens administrator</small></div></div>
+              <button type="button" onClick={() => { setProfileOpen(false); navigate('/profile'); }}>
+                <UserRound size={16} /> My profile</button>
+              <div className="profile-menu-label">Appearance</div>
+              <div className="profile-theme-options" role="radiogroup" aria-label="Appearance">
+                {([
+                  ['light', 'Light', Sun],
+                  ['dark', 'Dark', Moon],
+                  ['system', 'System', Monitor],
+                ] as const).map(([value, label, Icon]) =>
+                  <button type="button" role="radio" aria-checked={preference === value}
+                    className={preference === value ? 'selected' : ''}
+                    key={value} onClick={() => setPreference(value)}>
+                    <Icon size={15} /> {label}
+                  </button>)}
+              </div>
+              <button type="button" onClick={() => void signOut()}>
+                <LogOut size={16} /> Log out</button>
+              {profileError && <p role="alert">{profileError}</p>}
+            </div>}
+            <button className="profile-trigger" type="button" aria-expanded={profileOpen}
+              aria-label="Open profile menu" onClick={() => setProfileOpen(!profileOpen)}>
+              <span className="profile-avatar"><UserRound size={16} /></span>
+              <span><strong>{username}</strong><small>Profile & appearance</small></span>
+              <ChevronDown size={15} />
+            </button>
+          </div>
           <div className={`core-status ${online === false ? 'offline' : ''}`}>
             {online === false ? <WifiOff size={14} /> : <Wifi size={14} />}
             <div>
