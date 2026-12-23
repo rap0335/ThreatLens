@@ -182,10 +182,10 @@ Acceptance:
 2. [x] Backend FastAPI skeleton, OpenCTI GraphQL adapter, token loading from
    VM `.env` (never returned to client).
 3. [x] `/api/overview` aggregation: 6 KPIs with 24h deltas, top threats,
-   victims, countries, sectors, malware, report sources, monthly timeline,
-   daily heatmap.
+   victims, countries, sectors, malware, report sources, 12 most active
+   publication months timeline, weekday x hour publication heatmap.
 4. [x] `/api/entities/{type}` normalized drill-down (search, cursor, markings,
-   dates, source, type-specific meta).
+   dates, source, type-specific meta) + Explorer detail drawer.
 5. [x] `/api/dashboards` CRUD (SQLite) + provider resolution for interactive
    custom widgets; seeded Command Center template.
 6. [x] `/api/sources` health/catalog from OpenCTI connectors + pending sources.
@@ -195,9 +195,13 @@ Acceptance:
 8. [x] Frontend SPA with ThreatLens branding (no OpenCTI/Filigran/Ask Ariane),
    clickable KPI cards, charts/map/heatmap, Explorer, Dashboards builder,
    Sources, Assistant.
-9. [x] Deploy on VM port 8095, verify via HTTP/Playwright, commit.
-10. [ ] Next: auth/login, saved filters, entity detail drawer, source drilldowns,
-    OpenCTI template/legacy data import if requested, local Ollama wiring.
+9. [x] Deploy on VM port 8095, verify via HTTP/Playwright (0 console errors,
+    no OpenCTI/Filigran/Ariane branding, custom dashboard persists live data),
+    commit.
+10. [ ] Next: request firewall opening for TCP 8095 from analyst VLANs (currently
+    only 22 and 8080 reach the VM from the workstation; use
+    `deploy/open-threatlens.ps1` SSH tunnel meanwhile), then auth/login, saved
+    filters, source drilldowns, local Ollama wiring.
 
 ## 7. Deployment and rollback
 
@@ -208,6 +212,12 @@ Acceptance:
   untouched.
 - Backend reads `/home/cti/opencti/.env` only for `OPENCTI_ADMIN_TOKEN`; no
   secret is echoed, logged, or sent to the browser.
+- Network note: the inter-VLAN firewall currently permits only TCP 22 and 8080
+  from analyst workstations (10.10.10.0/24) to the CTI VM, so direct access to
+  `10.100.120.52:8095` times out. Use `deploy/open-threatlens.ps1` (starts an
+  SSH local forward on `127.0.0.1:8095` and opens the browser) until a 8095
+  allow rule is added on the firewall. The VM's INPUT chain and `RAPICS-HOST`
+  chain already trust 10.10.10.0/24.
 
 ## 8. Risks and mitigations
 

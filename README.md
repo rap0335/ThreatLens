@@ -87,6 +87,26 @@ The service listens on `0.0.0.0:8095` and serves both `/api/*` and the built SPA
 Rollback is simply stopping the new unit; the data engine and the legacy v1
 service are untouched.
 
+### Opening the UI from a workstation
+
+The inter-VLAN firewall currently allows only TCP 22 and 8080 to the CTI VM, so
+`http://10.100.120.52:8095` times out from analyst VLANs. Use the helper that
+opens an SSH tunnel and launches the browser:
+
+```powershell
+# Windows workstation
+powershell -ExecutionPolicy Bypass -File deploy\open-threatlens.ps1
+# -> http://127.0.0.1:8095/
+```
+
+```bash
+# Linux/macOS workstation
+./deploy/open-threatlens.sh
+```
+
+Once the firewall team allows TCP 8095 from the analyst VLANs, the UI can be
+opened directly at `http://10.100.120.52:8095/`.
+
 ## API summary
 
 | Route | Description |

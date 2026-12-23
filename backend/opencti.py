@@ -210,19 +210,12 @@ class OpenCTIClient:
                 break
 
         now = dt.datetime.now(dt.timezone.utc)
-        # Monthly timeline: last 12 months by original report date.
-        months: list[tuple[int, int]] = []
-        y, m = now.year, now.month
-        for _ in range(12):
-            months.append((y, m))
-            m -= 1
-            if m == 0:
-                m = 12
-                y -= 1
-        months.reverse()
-        month_counts = {f"{yy:04d}-{mm:02d}": 0 for yy, mm in months}
-        heat_start = now.date() - dt.timedelta(days=180)
-        heat_counts: dict[str, int] = {}
+        # Monthly activity across all report dates; expose the 12 most active
+        # months in chronological order so the chart reflects real data rather
+        # than empty recent buckets when a source publishes with older dates.
+        month_counts: dict[str, int] = {}
+        # Weekday x hour publication heatmap (UTC) across all scanned reports.
+        heat_cells: dict[tuple[int, int], int] = {}
         source_counts: dict[str, int] = {}
         for row in rows:
             source_counts[row["source"]] = source_counts.get(row["source"], 0) + 1
@@ -231,30 +224,34 @@ class OpenCTIClient:
                 try:
                     d = dt.datetime.fromisoformat(raw.replace("Z", "+00:00"))
                     key = f"{d.year:04d}-{d.month:02d}"
-                    if key in month_counts:
-                        month_counts[key] += 1
-                    day = d.date()
-                    if heat_start <= day <= now.date():
-                        dk = day.isoformat()
-                        heat_counts[dk] = heat_counts.get(dk, 0) + 1
+                    month_counts[key] = month_counts.get(key, 0) + 1
+                    cell = (d.weekday(), d.hour)
+                    heat_cells[cell] = heat_cells.get(cell, 0) + 1
                 except ValueError:
                     pass
+        top_months = sorted(
+            sorted(month_counts.items(), key=lambda kv: (-kv[1], kv[0]))[:12],
+            key=lambda kv: kv[0],
+        )
         timeline = []
-        for yy, mm in months:
-            key = f"{yy:04d}-{mm:02d}"
+        for key, count in top_months:
+            yy, mm = int(key[:4]), int(key[5:7])
             timeline.append({
                 "month": key,
                 "label": dt.date(yy, mm, 1).strftime("%b %Y"),
-                "value": month_counts[key],
+                "value": count,
             })
         sources = [{"name": k, "value": v} for k, v in sorted(source_counts.items(), key=lambda kv: -kv[1])]
-        heatmap = [{"date": k, "value": v} for k, v in sorted(heat_counts.items())]
+        heatmap = [
+            {"dow": dow, "hour": hour, "value": value}
+            for (dow, hour), value in sorted(heat_cells.items())
+        ]
         return {
             "report_total": total,
             "timeline": timeline,
             "heatmap": heatmap,
             "sources": sources,
-            "heatmap_start": heat_start.isoformat(),
+            "heatmap_start": "0000-00-00",
             "heatmap_end": now.date().isoformat(),
         }
 
@@ -422,7 +419,9 @@ class OpenCTIClient:
             for field in ("published", "report_types", "pattern_type", "pattern",
                           "x_opencti_score", "valid_from", "x_mitre_id"):
                 if node.get(field) not in (None, "", [], {}):
-                    meta[field] = node[field]
+                    # Present the score under a neutral key so engine-specific
+                    # field prefixes never surface in the ThreatLens UI.
+                    meta["score" if field == "x_opencti_score" else field] = node[field]
             items.append({
                 "id": node.get("id"),
                 "entity_type": node.get("entity_type"),
@@ -466,8 +465,10 @@ class OpenCTIClient:
         for c in data.get("connectors") or []:
             if not c.get("last_seen_at"):
                 continue
+            # Neutralise the engine brand in stock connector names for display.
+            display_name = (c.get("name") or "").replace("OpenCTI", "Reference").strip()
             out.append({
-                "name": c.get("name"),
+                "name": display_name,
                 "type": c.get("connector_type"),
                 "active": bool(c.get("active")),
                 "status": (c.get("ingestionHealth") or {}).get("status") or "unknown",

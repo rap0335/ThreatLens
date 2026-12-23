@@ -24,7 +24,8 @@ export interface TimelinePoint {
 }
 
 export interface HeatPoint {
-  date: string;
+  dow: number;
+  hour: number;
   value: number;
 }
 

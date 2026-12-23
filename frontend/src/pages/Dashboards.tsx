@@ -107,7 +107,7 @@ function ProviderWidget({ provider, overview }: WidgetProps) {
     if (key === 'sources') return <EChart option={donutOption(overview.sources, 'reports', 6)} height={height} />;
     if (key === 'malware') return <EChart option={roseOption(overview.malware, 'relationships')} height={height} onClick={(p) => { const n = (p as { name?: string }).name; if (n) goExplorer('malware', n); }} />;
     if (key === 'timeline') return <EChart option={areaOption(overview.timeline)} height={height} />;
-    if (key === 'heatmap') return <EChart option={heatmapOption(overview.heatmap, overview.heatmap_start, overview.heatmap_end)} height={height} />;
+    if (key === 'heatmap') return <EChart option={heatmapOption(overview.heatmap)} height={height} />;
     return <div className="empty-cell">Unknown chart provider</div>;
   }
   if (provider.kind === 'list') {

@@ -136,7 +136,7 @@ export function roseOption(items: DistItem[], valueLabel = 'Relationships'): ECh
 
 export function areaOption(points: TimelinePoint[]): EChartsOption {
   return {
-    grid: { left: 44, right: 20, top: 16, bottom: 34 },
+    grid: { left: 44, right: 20, top: 16, bottom: 46 },
     tooltip: {
       trigger: 'axis',
       backgroundColor: '#0f172a',
@@ -151,7 +151,7 @@ export function areaOption(points: TimelinePoint[]): EChartsOption {
       type: 'category',
       boundaryGap: false,
       data: points.map((p) => p.label),
-      axisLabel: { ...baseText, fontSize: 10, interval: 1, rotate: 0 },
+      axisLabel: { ...baseText, fontSize: 10, interval: 0, rotate: 24 },
       axisLine: { lineStyle: { color: '#cbd5e1' } },
       axisTick: { show: false },
     },
@@ -183,41 +183,58 @@ export function areaOption(points: TimelinePoint[]): EChartsOption {
   } as EChartsOption;
 }
 
-export function heatmapOption(points: HeatPoint[], start: string, end: string): EChartsOption {
+export function heatmapOption(points: HeatPoint[]): EChartsOption {
+  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const hours = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'));
   const max = Math.max(1, ...points.map((p) => p.value));
   return {
     tooltip: {
+      position: 'top',
       backgroundColor: '#0f172a',
       borderWidth: 0,
       textStyle: { color: '#f8fafc', fontSize: 12 },
       formatter: (p: unknown) => {
-        const x = p as { value: [string, number] };
-        return `<b>${x.value[0]}</b><br/>${Number(x.value[1]).toLocaleString()} report(s)`;
+        const x = p as { value: [number, number, number] };
+        return `<b>${days[x.value[1]]} ${hours[x.value[0]]}:00 UTC</b><br/>${Number(x.value[2]).toLocaleString()} report(s)`;
       },
+    },
+    grid: { left: 42, right: 14, top: 8, bottom: 54 },
+    xAxis: {
+      type: 'category',
+      data: hours,
+      splitArea: { show: true },
+      axisLabel: { ...baseText, fontSize: 9, interval: 1 },
+      axisLine: { show: false },
+      axisTick: { show: false },
+    },
+    yAxis: {
+      type: 'category',
+      data: days,
+      inverse: true,
+      splitArea: { show: true },
+      axisLabel: { ...baseText, fontSize: 10, color: '#334155' },
+      axisLine: { show: false },
+      axisTick: { show: false },
     },
     visualMap: {
       min: 0,
       max,
-      show: false,
-      inRange: { color: ['#e2e8f0', '#bae6fd', '#38bdf8', '#0369a1', '#0c4a6e'] },
-    },
-    calendar: {
-      top: 24,
-      left: 26,
-      right: 12,
-      cellSize: ['auto', 13],
-      range: [start, end],
-      splitLine: { show: false },
-      itemStyle: { color: '#f1f5f9', borderWidth: 2, borderColor: '#ffffff' },
-      yearLabel: { show: false },
-      monthLabel: { nameMap: 'en', color: '#64748b', fontSize: 10 },
-      dayLabel: { firstDay: 1, nameMap: ['S', 'M', 'T', 'W', 'T', 'F', 'S'], color: '#94a3b8', fontSize: 9 },
+      calculable: false,
+      orient: 'horizontal',
+      left: 'center',
+      bottom: 4,
+      itemWidth: 11,
+      itemHeight: 70,
+      text: ['High', 'Low'],
+      textStyle: { color: '#64748b', fontSize: 10 },
+      inRange: { color: ['#eef2f7', '#bae6fd', '#38bdf8', '#0369a1', '#0c4a6e'] },
     },
     series: [
       {
         type: 'heatmap',
-        coordinateSystem: 'calendar',
-        data: points.map((p) => [p.date, p.value]),
+        data: points.map((p) => [p.hour, p.dow, p.value]),
+        itemStyle: { borderColor: '#ffffff', borderWidth: 2, borderRadius: 3 },
+        emphasis: { itemStyle: { shadowBlur: 8, shadowColor: 'rgba(15, 23, 42, 0.3)' } },
       },
     ],
   } as EChartsOption;

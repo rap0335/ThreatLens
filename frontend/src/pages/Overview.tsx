@@ -45,7 +45,7 @@ export default function Overview() {
       sources: donutOption(data.sources, 'reports', 6),
       malware: roseOption(data.malware, 'relationships'),
       timeline: areaOption(data.timeline),
-      heatmap: heatmapOption(data.heatmap, data.heatmap_start, data.heatmap_end),
+      heatmap: heatmapOption(data.heatmap),
     };
   }, [data]);
 
@@ -165,10 +165,10 @@ export default function Overview() {
         <ChartCard title="Most Active Malware" subtitle="Malware families used by threat actors · click a slice" className="span-4">
           <EChart option={chartOptions.malware} height={340} onClick={clickBar('malware')} />
         </ChartCard>
-        <ChartCard title="Report Activity Timeline" subtitle="Reports by original creation month (last 12 months)" className="span-4">
+        <ChartCard title="Report Activity Timeline" subtitle="Reports by original publication month · 12 most active months" className="span-4">
           <EChart option={chartOptions.timeline} height={340} />
         </ChartCard>
-        <ChartCard title="Report Activity Heatmap" subtitle="Daily report volume by original date" className="span-4">
+        <ChartCard title="Report Activity Heatmap" subtitle="Report publication volume by weekday and hour (UTC)" className="span-4">
           <EChart option={chartOptions.heatmap} height={340} />
         </ChartCard>
       </div>

@@ -8,6 +8,16 @@ interface Props {
   slug: string;
 }
 
+const META_LABELS: Record<string, string> = {
+  published: 'Published',
+  report_types: 'Report types',
+  pattern_type: 'Pattern type',
+  pattern: 'Pattern',
+  score: 'Score',
+  valid_from: 'Valid from',
+  x_mitre_id: 'MITRE ID',
+};
+
 function currentSearch(): string {
   return new URLSearchParams(window.location.search).get('search') || '';
 }
@@ -147,8 +157,8 @@ export default function Explorer({ slug }: Props) {
                     {item.subtitle && <div className="cell-sub">{item.subtitle.slice(0, 150)}</div>}
                     <div className="cell-meta-row">
                       {item.meta.pattern_type ? <span className="meta-chip">{String(item.meta.pattern_type)}</span> : null}
-                      {item.meta.x_opencti_score !== undefined && (
-                        <span className="meta-chip">Score {String(item.meta.x_opencti_score)}</span>
+                      {item.meta.score !== undefined && (
+                        <span className="meta-chip">Score {String(item.meta.score)}</span>
                       )}
                       {item.meta.x_mitre_id ? <span className="meta-chip">{String(item.meta.x_mitre_id)}</span> : null}
                       {Array.isArray(item.meta.report_types) && (item.meta.report_types as string[]).slice(0, 2).map((rt) => (
@@ -216,12 +226,17 @@ export default function Explorer({ slug }: Props) {
                 <dt>Entity ID</dt><dd className="mono">{selected.id}</dd>
                 <dt>Marking</dt><dd>{selected.marking.length ? selected.marking.join(', ') : '—'}</dd>
                 <dt>Labels</dt><dd>{selected.labels.length ? selected.labels.join(', ') : '—'}</dd>
-                {Object.entries(selected.meta).map(([k, v]) => (
-                  <div key={k} style={{ display: 'contents' }}>
-                    <dt>{k.replace(/_/g, ' ')}</dt>
-                    <dd className="mono">{Array.isArray(v) ? v.join(', ') : String(v)}</dd>
-                  </div>
-                ))}
+                {Object.entries(selected.meta).map(([k, v]) => {
+                  const label = META_LABELS[k] || k.replace(/_/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase());
+                  const isDate = k === 'published' || k === 'valid_from';
+                  const text = Array.isArray(v) ? v.join(', ') : String(v);
+                  return (
+                    <div key={k} style={{ display: 'contents' }}>
+                      <dt>{label}</dt>
+                      <dd className={isDate ? '' : 'mono'}>{isDate ? formatDate(text, true) : text}</dd>
+                    </div>
+                  );
+                })}
               </dl>
               {selected.entity_type === 'Report' && selected.subtitle && (
                 <div className="report-preview">

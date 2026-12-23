@@ -62,7 +62,7 @@ export function ensureWorldMapRegistered(): void {
   getWorldFeatures();
 }
 
-/** Return the GeoJSON feature name for an OpenCTI country record. */
+/** Return the GeoJSON feature name for a country record. */
 export function matchCountryFeature(name: string, aliases: string[] = []): string | null {
   const features = getWorldFeatures();
   const byNorm = new Map<string, string>();
