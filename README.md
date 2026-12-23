@@ -36,6 +36,9 @@ Internal data engine GraphQL (127.0.0.1:8080 on the VM; OpenCTI engine UI/API)
    aggregates: KPI counts, relationship distributions (threats, victims,
    countries, sectors, malware), report timeline/heatmap/source mix built from a
    paginated report scan, latest-entity lists, and a deterministic data brief.
+   The Command Center also exposes connector-wide source coverage: report
+   counts for report-producing feeds plus labeled records and core knowledge
+   object totals for MalwareBazaar, MITRE ATT&CK and reference datasets.
 2. A dashboard is stored in SQLite as a list of widgets that reference provider
    keys only. The browser cannot define arbitrary queries or touch the engine
    directly.
@@ -162,7 +165,7 @@ or run `deploy\open-threatlens.ps1` (Windows) / `deploy/open-threatlens.sh`
 | Route | Description |
 | --- | --- |
 | `GET /api/health` | Service + data engine status |
-| `GET /api/overview` | Combined KPIs, distributions, timeline, heatmap, report sources |
+| `GET /api/overview` | Combined KPIs, distributions, timeline, heatmap, report authors and connector-wide source coverage |
 | `GET /api/catalog` | Grouped tabs with live counts for every entity type |
 | `GET /api/entities/{slug}` | Paginated, searchable entity list for every catalog tab (including `all-entities` and observable subtypes such as `artifacts`) |
 | `GET /api/relationships` | Paginated, searchable entity relationships |

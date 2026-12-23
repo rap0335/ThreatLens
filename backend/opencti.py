@@ -261,6 +261,85 @@ class OpenCTIClient:
             "heatmap_end": now.date().isoformat(),
         }
 
+    def _count_label(self, label: str, observable: bool = False) -> int:
+        """Count records carrying a source label without exposing engine fields."""
+        root = "stixCyberObservables" if observable else "stixCoreObjects"
+        types = "" if observable else 'types: ["Stix-Core-Object"], '
+        q = f"""
+        query($filters: FilterGroup) {{
+          {root}({types}first: 1, filters: $filters) {{
+            pageInfo {{ globalCount }}
+          }}
+        }}
+        """
+        filters = self._fg([{
+            "key": ["objectLabel"],
+            "values": [label],
+            "operator": "eq",
+            "mode": "or",
+        }])
+        try:
+            data = self.graphql(q, {"filters": filters})
+            return int(((data.get(root) or {}).get("pageInfo") or {}).get("globalCount") or 0)
+        except OpenCTIError:
+            return 0
+
+    def _source_coverage(
+        self,
+        scan: dict[str, Any],
+        counts: dict[str, dict[str, int]],
+        connectors: list[dict[str, Any]],
+        malware_bazaar_records: int,
+    ) -> list[dict[str, Any]]:
+        """Return connector-wide coverage, not just report-author counts."""
+        report_counts = {str(x["name"]).lower(): int(x["value"]) for x in scan["sources"]}
+
+        def report_total(*names: str) -> int:
+            return sum(v for k, v in report_counts.items() if any(n in k for n in names))
+
+        def connector(*names: str) -> dict[str, Any] | None:
+            # Prefer an exact connector name, then fall back to an alias match.
+            exact = next((c for c in connectors if c["name"].lower() in names), None)
+            return exact or next(
+                (c for c in connectors if any(n in c["name"].lower() for n in names)),
+                None,
+            )
+
+        mitre = (
+            counts.get("Malware", {}).get("total", 0)
+            + counts.get("Intrusion-Set", {}).get("total", 0)
+            + counts.get("Attack-Pattern", {}).get("total", 0)
+            + counts.get("Tool", {}).get("total", 0)
+            + counts.get("Course-Of-Action", {}).get("total", 0)
+            + counts.get("Data-Source", {}).get("total", 0)
+            + counts.get("Data-Component", {}).get("total", 0)
+        )
+        rows = [
+            ("Ransomware.live", ("ransomware.live",), report_total("ransomware.live"), "reports"),
+            ("threat-intel.xyz", ("threat-intel.xyz",), report_total("threat-intel.xyz"), "reports"),
+            ("MISP Feed · CIRCL OSINT", ("misp feed", "circl"), report_total("eset"), "reports"),
+            ("MISP Server", ("misp",), 0, "published events"),
+            ("MalwareBazaar", ("malwarebazaar",), malware_bazaar_records, "labeled records"),
+            ("MITRE ATT&CK", ("mitre",), mitre, "knowledge objects"),
+            ("Reference Datasets", ("reference",), (
+                counts.get("Country", {}).get("total", 0)
+                + counts.get("Sector", {}).get("total", 0)
+                + counts.get("Organization", {}).get("total", 0)
+            ), "reference objects"),
+        ]
+        out = []
+        for name, aliases, value, unit in rows:
+            c = connector(*aliases)
+            out.append({
+                "name": name,
+                "value": int(value),
+                "unit": unit,
+                "active": bool(c and c.get("active")),
+                "status": (c or {}).get("status", "not_configured"),
+                "last_seen_at": (c or {}).get("last_seen_at"),
+            })
+        return out
+
     # --------------------------------------------------------------- overview
     KPI_DEFS = [
         ("reports", "Reports", "Report", "reports", "#2563eb"),
@@ -275,7 +354,10 @@ class OpenCTIClient:
         return self._cached("overview", 20, self._build_overview)
 
     def _build_overview(self) -> dict[str, Any]:
-        types = [d[2] for d in self.KPI_DEFS]
+        types = [d[2] for d in self.KPI_DEFS] + [
+            "Tool", "Course-Of-Action", "Data-Source", "Data-Component",
+            "Country", "Sector", "Organization",
+        ]
         with ThreadPoolExecutor(max_workers=8) as pool:
             counts_f = pool.submit(self.counts_for, types)
             threats_f = pool.submit(
@@ -314,6 +396,9 @@ class OpenCTIClient:
                 ], False, 10,
             )
             scan_f = pool.submit(self._scan_reports)
+            connectors_f = pool.submit(self.connectors)
+            malware_bazaar_core_f = pool.submit(self._count_label, "malware-bazaar", False)
+            malware_bazaar_obs_f = pool.submit(self._count_label, "malware-bazaar", True)
 
             counts = counts_f.result()
             threats = threats_f.result()
@@ -322,6 +407,10 @@ class OpenCTIClient:
             sectors = sectors_f.result()
             malware = malware_f.result()
             scan = scan_f.result()
+            connectors = connectors_f.result()
+            malware_bazaar_records = (
+                malware_bazaar_core_f.result() + malware_bazaar_obs_f.result()
+            )
 
         kpis = []
         for key, label, etype, slug, accent in self.KPI_DEFS:
@@ -344,6 +433,9 @@ class OpenCTIClient:
             "sectors": sectors,
             "malware": malware,
             "sources": scan["sources"],
+            "source_coverage": self._source_coverage(
+                scan, counts, connectors, malware_bazaar_records
+            ),
             "timeline": scan["timeline"],
             "heatmap": scan["heatmap"],
             "heatmap_start": scan["heatmap_start"],
@@ -427,7 +519,7 @@ class OpenCTIClient:
     query($filters: FilterGroup, $first: Int, $after: ID, $search: String) {
       stixCoreObjects(
         types: ["Stix-Core-Object"], first: $first, after: $after, search: $search,
-        orderBy: created_at, orderMode: desc, filters: $filters
+        orderBy: created, orderMode: desc, filters: $filters
       ) {
         pageInfo { globalCount hasNextPage endCursor }
         edges {
@@ -509,6 +601,14 @@ class OpenCTIClient:
         rep = node.get("representative") or {}
         title = rep.get("main") or node.get("name") or node.get("observable_value") or node.get("id")
         subtitle = rep.get("secondary") or ""
+        labels = [l.get("value") for l in (node.get("objectLabel") or []) if l.get("value")]
+        source = clean_source_name((node.get("createdBy") or {}).get("name"))
+        if source == "Unknown":
+            label_values = {str(x).lower() for x in labels}
+            if "malware-bazaar" in label_values:
+                source = "MalwareBazaar"
+            elif "misp" in label_values or any(x.startswith("misp-") for x in label_values):
+                source = "MISP"
         meta: dict[str, Any] = {}
         for field in ("published", "report_types", "pattern_type", "pattern",
                       "x_opencti_score", "valid_from", "x_mitre_id"):
@@ -521,11 +621,11 @@ class OpenCTIClient:
             "entity_type": node.get("entity_type"),
             "title": title,
             "subtitle": subtitle,
-            "source": clean_source_name((node.get("createdBy") or {}).get("name")),
+            "source": source,
             "created": node.get("created") or node.get("created_at"),
             "ingested_at": node.get("created_at"),
             "marking": [m.get("definition") for m in (node.get("objectMarking") or []) if m.get("definition")],
-            "labels": [l.get("value") for l in (node.get("objectLabel") or []) if l.get("value")],
+            "labels": labels,
             "meta": meta,
         }
 

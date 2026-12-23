@@ -38,11 +38,21 @@ export interface OverviewData {
   sectors: DistItem[];
   malware: DistItem[];
   sources: DistItem[];
+  source_coverage: SourceCoverage[];
   timeline: TimelinePoint[];
   heatmap: HeatPoint[];
   heatmap_start: string;
   heatmap_end: string;
   report_total: number;
+}
+
+export interface SourceCoverage {
+  name: string;
+  value: number;
+  unit: string;
+  active: boolean;
+  status: string;
+  last_seen_at: string | null;
 }
 
 export interface EntityItem {

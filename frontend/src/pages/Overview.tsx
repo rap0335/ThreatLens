@@ -91,7 +91,8 @@ export default function Overview() {
     else goExplorer('reports', p.name);
   };
 
-  const maxSource = Math.max(1, ...data.sources.map((s) => s.value));
+  const sourceCoverage = data.source_coverage || [];
+  const maxSource = Math.max(1, ...sourceCoverage.map((s) => s.value));
   const maxCountry = Math.max(1, ...data.countries.map((c) => c.value));
   const topCountries = data.countries.slice(0, 10);
 
@@ -118,25 +119,24 @@ export default function Overview() {
 
       <div className="source-strip panel">
         <div className="source-strip-head">
-          <span className="source-strip-title"><Database size={15} /> Connected data sources</span>
+          <span className="source-strip-title"><Database size={15} /> Unified source coverage</span>
           <button className="link-btn" onClick={() => navigate('/sources')}>Manage sources <ChevronRight size={13} /></button>
         </div>
         <div className="source-strip-body">
-          {data.sources.slice(0, 4).map((s) => (
-            <div className="source-chip" key={s.name}>
-              <span className="source-dot" />
+          {sourceCoverage.map((s, i) => (
+            <div className="source-chip" key={s.name} title={`${s.name}: ${formatNumber(s.value)} ${s.unit}`}>
+              <span className={`source-dot ${s.active ? 'live' : 'idle'}`} />
               <span className="source-name">{s.name}</span>
               <span className="source-count">{formatNumber(s.value)}</span>
             </div>
           ))}
-          {data.sources.length > 4 && <span className="source-more">+{data.sources.length - 4} more</span>}
           <div className="source-strip-bars">
-            {data.sources.slice(0, 3).map((s, i) => (
+            {sourceCoverage.slice(0, 6).map((s, i) => (
               <span
                 key={s.name}
                 className={`mini-source-bar c${i}`}
                 style={{ width: `${Math.max(6, (s.value / maxSource) * 100)}%` }}
-                title={`${s.name}: ${s.value.toLocaleString()} reports`}
+                title={`${s.name}: ${s.value.toLocaleString()} ${s.unit}`}
               />
             ))}
           </div>
@@ -151,7 +151,7 @@ export default function Overview() {
           <EChart option={chartOptions.victims} height={330} onClick={clickBar('victims')} />
         </ChartCard>
 
-        <ChartCard title="World Map · Targeted Countries" subtitle={`${data.countries.length} countries with targeting activity · yellow → red intensity · click a country to drill down`} className="span-6 map-card">
+        <ChartCard title="World Threat Map · Targeted Countries" subtitle={`${data.countries.length} countries across the unified data layer · graduated intensity map · click a country to drill down`} className="span-6 map-card">
           <div className="map-layout">
             <div className="map-canvas">
               <EChart option={chartOptions.countries} height={392} onClick={(p) => {
@@ -196,7 +196,7 @@ export default function Overview() {
             if (name && name !== 'Other') goExplorer('sectors', name);
           }} />
         </ChartCard>
-        <ChartCard title="Reports by Source" subtitle="Source mix across integrated authors · click a slice to open reports" className="span-3">
+        <ChartCard title="Reports by Author" subtitle="Report records by source author; connector-wide coverage is shown above" className="span-3">
           <EChart option={chartOptions.sources} height={390} onClick={(p) => {
             const name = (p as { name?: string })?.name;
             if (name && name !== 'Other') goExplorer('reports', name);

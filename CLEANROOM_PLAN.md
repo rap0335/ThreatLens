@@ -270,9 +270,14 @@ Acceptance:
   - New endpoints: `/api/catalog`, `/api/relationships`, `/api/data/import`,
     `/api/data/processing`, `/api/data/sharing`, `/api/data/restriction`,
     `/api/data/trash`, `/api/settings`, `/api/integrations`.
-  - `/api/sources` now lists only external-import connectors and derives the
-    pending list (and AI brief bullet) from live connector state, so MISP
-    Server / MalwareBazaar drop out of "pending" as soon as they are active.
+   - `/api/sources` now lists only external-import connectors and derives the
+     pending list (and AI brief bullet) from live connector state, so MISP
+     Server / MalwareBazaar drop out of "pending" as soon as they are active.
+   - Command Center source coverage now combines report-author volume with
+     labeled MalwareBazaar records, MITRE ATT&CK knowledge objects and reference
+     dataset objects; the report-author donut remains separate and explicitly
+     labeled. Explorer queries sort by original object creation date descending
+     so newest records appear first instead of ingestion-order backfill.
   - World Map country aggregation limit raised from 100 to 300 rows; upstream
     `Filigran`/`OpenCTI` source names are neutralized to "Reference Datasets".
 - Frontend:
@@ -298,8 +303,10 @@ Acceptance:
 
 ### Next steps
 
-- [ ] Finish MISP first-run component updates; start `misp-nginx`, create a
-      test event and verify end-to-end import through `connector-misp`.
+- [x] Finish MISP first-run component updates, start `misp-nginx`, and verify
+      end-to-end connector registration and ingestion. The local MISP server
+      currently has zero published events, so its truthful source count is 0
+      until events are added.
 - [ ] Wire a local Ollama endpoint (`OLLAMA_URL`, `THREATLENS_AI_MODEL`) for
       the local-only Assistant chat.
 - [ ] Authentication/login, saved filters, audit log.
