@@ -151,6 +151,11 @@ proxies. Their MapLibre style follows OpenCTI Community Edition's `GeoMap.tsx`
 port 8080 must be healthy for map tiles to render. The frontend uses Terser
 minification because the default esbuild minifier broke MapLibre rendering in
 the deployed Chromium environment.
+The sidebar appearance switch supports light and dark themes throughout the
+portal. The selection is stored in browser localStorage; before the first
+selection it follows the operating system preference. The map uses OpenCTI's
+light and dark palettes, while charts and other ThreatLens surfaces follow the
+same selection.
 Browsers must explicitly trust this self-signed certificate; use a proper
 internal-CA certificate when available. To retrieve the password **on the VM**,
 run `sudo cat /home/cti/.config/threatlens/auth-password` in a private terminal.

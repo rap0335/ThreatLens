@@ -69,6 +69,9 @@ h1, h2, h3, h4, p { margin: 0; }
 .core-status strong { font-size: 11.5px; font-weight: 650; }
 .core-status span { font-size: 10.5px; opacity: 0.72; margin-top: 1px; }
 .sidebar-version { color: #64748b; font-size: 10.5px; padding: 9px 10px 0; }
+.theme-toggle { display: flex; align-items: center; gap: 9px; width: 100%; margin-bottom: 10px; padding: 8px 10px; border: 1px solid #30435d; border-radius: 9px; background: #17263e; color: #d7e6fa; font-size: 12px; font-weight: 650; text-align: left; }
+.theme-toggle:hover { background: #233b5c; color: #fff; }
+.theme-toggle:focus-visible { outline: 2px solid #7dd3fc; outline-offset: 2px; }
 
 .main-content { flex: 1; min-width: 0; padding: 28px 32px 48px; max-width: 1720px; margin: 0 auto; }
 .page { display: flex; flex-direction: column; gap: 20px; }
@@ -351,8 +354,8 @@ h1, h2, h3, h4, p { margin: 0; }
 
 /* World map card */
 .map-layout { display: grid; grid-template-columns: minmax(0, 1fr) 214px; gap: 8px; align-items: stretch; padding-top: 6px; }
-.map-canvas { min-width: 0; background: #101923; border-radius: 10px; overflow: hidden; }
-.threat-map { position: relative; width: 100%; background: #0b1422; overflow: hidden; }
+.map-canvas { min-width: 0; background: #dce0fe; border-radius: 10px; overflow: hidden; }
+.threat-map { position: relative; width: 100%; background: #dce0fe; overflow: hidden; }
 .threat-map-viewport { width: 100%; height: 100%; }
 .threat-map-error { position: absolute; top: 55px; left: 15px; right: 55px; z-index: 3; padding: 9px; color: #fff; background: #24374b; border: 1px solid #ea9c32; border-radius: 5px; }
 .threat-map-stats { position: absolute; top: 14px; left: 14px; z-index: 2; display: flex; align-items: baseline; gap: 5px; padding: 8px 11px; border: 1px solid #38516b; border-radius: 7px; background: rgba(8, 20, 34, .9); color: #c7d5e4; font-size: 10px; pointer-events: none; }
@@ -406,6 +409,151 @@ h1, h2, h3, h4, p { margin: 0; }
 .chat-input-row input { flex: 1; border: 1px solid #cbd5e1; border-radius: 9px; padding: 9px 11px; font-size: 13px; outline: none; }
 .chat-input-row input:disabled { background: #f1f5f9; color: #94a3b8; }
 .chat-hint { margin-top: 8px; color: #64748b; font-size: 11.5px; }
+
+/* All application surfaces share the selected appearance; OpenCTI map tiles
+   are styled separately by mapStyle(), not inverted with CSS filters. */
+html[data-theme="dark"] {
+  --bg: #0b1422;
+  --panel: #142237;
+  --panel-border: #30435d;
+  --text: #ecf3fc;
+  --text-soft: #c5d3e6;
+  --text-muted: #aabbd1;
+  --nav-bg: #080f1c;
+  --nav-text: #d1deed;
+  --nav-active: #203450;
+  --brand: #7bb0ff;
+  --brand-dark: #a7c8ff;
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, .2);
+  --shadow-md: 0 10px 28px rgba(0, 0, 0, .32);
+}
+html[data-theme="dark"] .sidebar { border-right-color: #263b56; }
+html[data-theme="dark"] .nav-section,
+html[data-theme="dark"] .sidebar-version { color: #95abc6; }
+html[data-theme="dark"] .nav-group-count { color: #b3c4d9; }
+html[data-theme="dark"] .btn,
+html[data-theme="dark"] .search-box,
+html[data-theme="dark"] .result-total,
+html[data-theme="dark"] .form-stack input,
+html[data-theme="dark"] .form-stack textarea,
+html[data-theme="dark"] .chat-input-row input {
+  background: #192b42; border-color: #465b76; color: var(--text);
+}
+html[data-theme="dark"] .btn:hover,
+html[data-theme="dark"] .icon-btn:hover,
+html[data-theme="dark"] .tab-btn:hover { background: #29405e; color: #fff; }
+html[data-theme="dark"] .btn.primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+html[data-theme="dark"] .btn.primary:hover { background: #1d4ed8; }
+html[data-theme="dark"] .kpi-card,
+html[data-theme="dark"] .drawer,
+html[data-theme="dark"] .modal { background: var(--panel); color: var(--text); }
+html[data-theme="dark"] .kpi-label,
+html[data-theme="dark"] .kpi-value,
+html[data-theme="dark"] .cell-title,
+html[data-theme="dark"] .source-strip-title,
+html[data-theme="dark"] .source-name,
+html[data-theme="dark"] .coverage-panel-head > strong,
+html[data-theme="dark"] .coverage-card-name,
+html[data-theme="dark"] .coverage-card > strong,
+html[data-theme="dark"] .result-total strong,
+html[data-theme="dark"] .empty-state strong,
+html[data-theme="dark"] .brief-lead,
+html[data-theme="dark"] .tab-btn:hover,
+html[data-theme="dark"] .detail-grid dd,
+html[data-theme="dark"] .report-preview p,
+html[data-theme="dark"] .dash-item-name,
+html[data-theme="dark"] .empty-dash h3,
+html[data-theme="dark"] .provider-btn-label,
+html[data-theme="dark"] .source-card-name,
+html[data-theme="dark"] .integration-card h4,
+html[data-theme="dark"] .map-rank-name,
+html[data-theme="dark"] .map-rank-val,
+html[data-theme="dark"] .assistant-facts strong,
+html[data-theme="dark"] .chat-bubble { color: var(--text); }
+html[data-theme="dark"] .kpi-delta { color: #86efac; background: #164432; }
+html[data-theme="dark"] .skeleton { background-image: linear-gradient(90deg, #26374e 25%, #354964 37%, #26374e 63%); }
+html[data-theme="dark"] .error-banner,
+html[data-theme="dark"] .inline-error { color: #fecaca; background: #472528; border-color: #854346; }
+html[data-theme="dark"] .error-banner p { color: #fca5a5; }
+html[data-theme="dark"] .source-chip,
+html[data-theme="dark"] .coverage-card,
+html[data-theme="dark"] .source-card,
+html[data-theme="dark"] .integration-card,
+html[data-theme="dark"] .provider-btn,
+html[data-theme="dark"] .assistant-runtime-row,
+html[data-theme="dark"] .assistant-facts div,
+html[data-theme="dark"] .chat-log,
+html[data-theme="dark"] .chat-bubble,
+html[data-theme="dark"] .drawer-desc {
+  background: #1b2d45; border-color: #354b67; color: var(--text);
+}
+html[data-theme="dark"] .coverage-card:hover,
+html[data-theme="dark"] .provider-btn:hover,
+html[data-theme="dark"] .clickable-row:hover,
+html[data-theme="dark"] .dash-item:hover,
+html[data-theme="dark"] .map-rank-row:hover { background: #273f5d; border-color: #52759d; }
+html[data-theme="dark"] .source-card.pending,
+html[data-theme="dark"] .integration-card.inactive { background: #382e25; border-color: #735331; }
+html[data-theme="dark"] .source-card-note { color: #facc91; }
+html[data-theme="dark"] .source-count,
+html[data-theme="dark"] .tab-btn.active,
+html[data-theme="dark"] .kpi-remove { background: #2a3d57; border-color: #455a75; color: var(--text); }
+html[data-theme="dark"] .tabs-row { background: #21334c; }
+html[data-theme="dark"] .tab-btn { color: #bbcbe0; }
+html[data-theme="dark"] .tab-btn.active { color: #a8caff; }
+html[data-theme="dark"] .data-table th { background: #20334b; color: #b5c7dd; border-color: #3a4f69; }
+html[data-theme="dark"] .data-table td,
+html[data-theme="dark"] .drawer-head,
+html[data-theme="dark"] .drawer-actions,
+html[data-theme="dark"] .report-preview,
+html[data-theme="dark"] .modal-head,
+html[data-theme="dark"] .dash-sidebar-head,
+html[data-theme="dark"] .load-more-row { border-color: #30435d; }
+html[data-theme="dark"] .meta-chip,
+html[data-theme="dark"] .source-tag,
+html[data-theme="dark"] .type-chip,
+html[data-theme="dark"] .label-chip,
+html[data-theme="dark"] .tlp-clear,
+html[data-theme="dark"] .tlp-white,
+html[data-theme="dark"] .status-badge.not_configured,
+html[data-theme="dark"] .status-badge.unknown,
+html[data-theme="dark"] .integration-tab.static { background: #293e59; color: #d0e0f4; border-color: #405875; }
+html[data-theme="dark"] .status-badge.healthy,
+html[data-theme="dark"] .tlp-green { background: #164433; color: #a7f3d0; border-color: #277452; }
+html[data-theme="dark"] .status-badge.degraded,
+html[data-theme="dark"] .status-badge.pending_credentials,
+html[data-theme="dark"] .status-badge.pending_configuration,
+html[data-theme="dark"] .status-badge.inactive,
+html[data-theme="dark"] .tlp-amber { background: #473923; color: #fcd58d; border-color: #84602c; }
+html[data-theme="dark"] .status-badge.critical,
+html[data-theme="dark"] .tlp-red { background: #4a292d; color: #fecaca; border-color: #854346; }
+html[data-theme="dark"] .dash-item.active,
+html[data-theme="dark"] .assistant-note { background: #203b5c; border-color: #3f638b; }
+html[data-theme="dark"] .dash-header p,
+html[data-theme="dark"] .brief-secondary,
+html[data-theme="dark"] .brief-list,
+html[data-theme="dark"] .form-stack label,
+html[data-theme="dark"] .assistant-note { color: #c2d2e5; }
+html[data-theme="dark"] .cell-sub,
+html[data-theme="dark"] .cell-meta-row,
+html[data-theme="dark"] .integration-desc,
+html[data-theme="dark"] .integration-meta,
+html[data-theme="dark"] .integration-kind,
+html[data-theme="dark"] .source-card-meta,
+html[data-theme="dark"] .coverage-card-unit,
+html[data-theme="dark"] .coverage-object-list,
+html[data-theme="dark"] .map-rank-head,
+html[data-theme="dark"] .map-rank-key,
+html[data-theme="dark"] .map-rank-num,
+html[data-theme="dark"] .stat-label,
+html[data-theme="dark"] .stat-note,
+html[data-theme="dark"] .dash-item-meta,
+html[data-theme="dark"] .sidebar-version { color: #aec0d8; }
+html[data-theme="dark"] .map-canvas,
+html[data-theme="dark"] .threat-map { background: #0b1422; }
+html[data-theme="dark"] .map-rank-wrap { border-color: #30435d; }
+html[data-theme="dark"] .map-rank-bar { background: #344964; }
+html[data-theme="dark"] .chat-input-row input:disabled { background: #24374e; color: #9caec3; }
 
 @media (max-width: 1280px) {
   .kpi-grid { grid-template-columns: repeat(3, 1fr); }

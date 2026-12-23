@@ -9,10 +9,12 @@ import {
   FolderKanban,
   LayoutDashboard,
   LayoutGrid,
+  Moon,
   Plug,
   SearchCheck,
   Settings2,
   ShieldAlert,
+  Sun,
   Target,
   Wifi,
   WifiOff,
@@ -27,6 +29,7 @@ import DataPage from './pages/DataPage';
 import SettingsPage from './pages/SettingsPage';
 import { InvestigationsPage, PirPage } from './pages/WorkspacePages';
 import { ENTITY_GROUPS, findEntityTab, navigate, useLocation } from './router';
+import { useTheme } from './theme';
 
 const GROUP_ICONS: Record<string, typeof FolderKanban> = {
   Analyses: BarChart3,
@@ -79,6 +82,7 @@ const SETTINGS_LINKS = [
 ];
 
 export default function App() {
+  const { theme, setTheme } = useTheme();
   const loc = useLocation();
   const path = loc.split('?')[0] || '/';
   const [online, setOnline] = useState<boolean | null>(null);
@@ -246,6 +250,16 @@ export default function App() {
         </nav>
 
         <div className="sidebar-footer">
+          <button
+            className="theme-toggle"
+            type="button"
+            aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`}
+            aria-pressed={theme === 'dark'}
+            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+          >
+            {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+            <span>{theme === 'dark' ? 'Light theme' : 'Dark theme'}</span>
+          </button>
           <div className={`core-status ${online === false ? 'offline' : ''}`}>
             {online === false ? <WifiOff size={14} /> : <Wifi size={14} />}
             <div>

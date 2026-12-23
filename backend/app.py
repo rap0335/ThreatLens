@@ -723,7 +723,7 @@ def platform_settings() -> dict[str, Any]:
         "security": {
             "secrets_server_side": True,
             "token_exposed_to_browser": False,
-            "auth_mode": "Network-restricted deployment",
+            "auth_mode": "HTTPS with mandatory HTTP Basic authentication",
             "active_connectors": active_connectors,
             "total_connectors": len(connectors),
             "marking_definitions": len(markings),
@@ -733,7 +733,7 @@ def platform_settings() -> dict[str, Any]:
         "customization": {
             "brand": "ThreatLens",
             "tagline": "CTI Command",
-            "theme": "Clean-room light shell with dark navigation",
+            "theme": "Light and dark; browser preference saved locally",
             "map_palette": "Yellow to red targeting intensity",
             "navigation": "All portal groups mirrored with live data-backed tabs",
         },
