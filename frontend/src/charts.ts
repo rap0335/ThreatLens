@@ -240,53 +240,91 @@ export function heatmapOption(points: HeatPoint[]): EChartsOption {
   } as EChartsOption;
 }
 
+// Yellow-to-red targeting intensity ramp (low -> high).
+export const MAP_RAMP = ['#fff59d', '#ffe082', '#ffd54f', '#ffca28', '#ffa726', '#fb8c00', '#f4511e', '#e53935', '#c62828', '#b71c1c'];
+
+/** Pick the ramp colour for a country value relative to the dataset maximum. */
+export function mapColor(value: number, max: number): string {
+  if (value <= 0) return MAP_RAMP[0];
+  const ratio = Math.sqrt(Math.max(0, Math.min(1, value / Math.max(1, max))));
+  const idx = Math.max(0, Math.min(MAP_RAMP.length - 1, Math.round(ratio * (MAP_RAMP.length - 1))));
+  return MAP_RAMP[idx];
+}
+
 export function mapOption(countries: DistItem[]): EChartsOption {
   ensureWorldMapRegistered();
   const max = Math.max(1, ...countries.map((c) => c.value));
+  const total = Math.max(1, countries.reduce((sum, d) => sum + d.value, 0));
   const data: { name: string; value: number; displayName: string }[] = [];
   for (const c of countries) {
     const featureName = matchCountryFeature(c.name, c.aliases || []);
     if (featureName) data.push({ name: featureName, value: c.value, displayName: c.name });
   }
-  const matched = data.reduce((sum, d) => sum + d.value, 0);
-  const total = countries.reduce((sum, d) => sum + d.value, 0);
   return {
+    animationDuration: 500,
     tooltip: {
       trigger: 'item',
+      confine: true,
       backgroundColor: '#0f172a',
       borderWidth: 0,
+      padding: [8, 11],
       textStyle: { color: '#f8fafc', fontSize: 12 },
       formatter: (p: unknown) => {
-        const x = p as { name: string; value?: number; data?: { displayName?: string } };
-        if (!x.data || !x.data.displayName) return `<b>${x.name}</b><br/>No targeting data`;
-        return `<b>${x.data.displayName}</b><br/>${(x.value || 0).toLocaleString()} targeted victim(s)`;
+        const x = p as { name: string; value?: number; data?: { displayName?: string; value?: number } };
+        const value = Number(x.data?.displayName ? (x.value ?? x.data?.value ?? 0) : 0);
+        if (!x.data || !x.data.displayName) return `<b>${x.name}</b><br/><span style="color:#94a3b8">No targeting data</span>`;
+        const share = ((value / total) * 100).toFixed(1);
+        return `<b>${x.data.displayName}</b><br/><span style="color:#fbbf24">◆</span> ${value.toLocaleString()} targeted victim(s) · ${share}% of total`;
       },
     },
     visualMap: {
-      min: 0,
+      type: 'continuous',
+      min: 1,
       max,
-      left: 14,
-      bottom: 8,
-      itemWidth: 10,
-      itemHeight: 86,
+      left: 16,
+      bottom: 18,
+      itemWidth: 12,
+      itemHeight: 130,
+      calculable: true,
+      realtime: false,
       text: ['High', 'Low'],
-      textStyle: { color: '#64748b', fontSize: 10 },
-      inRange: { color: ['#dbeafe', '#93c5fd', '#3b82f6', '#1d4ed8', '#1e3a8a'] },
-      calculable: false,
+      textGap: 8,
+      textStyle: { color: '#475569', fontSize: 10, fontWeight: 600 },
+      inRange: { color: MAP_RAMP },
+      formatter: (value: number) => Number(value).toLocaleString(),
     },
     series: [
       {
+        name: 'Targeted countries',
         type: 'map',
         map: 'threatlens-world',
-        roam: false,
-        zoom: 1.12,
-        top: 10,
-        bottom: 10,
+        roam: true,
+        scaleLimit: { min: 0.9, max: 8 },
+        zoom: 1.18,
+        top: 8,
+        bottom: 8,
         left: 4,
         right: 4,
+        selectedMode: false,
         data,
-        itemStyle: { areaColor: '#eef2f7', borderColor: '#ffffff', borderWidth: 0.6 },
-        emphasis: { itemStyle: { areaColor: '#f59e0b' }, label: { show: false } },
+        label: { show: false },
+        itemStyle: {
+          areaColor: '#e9eef5',
+          borderColor: '#7c8aa0',
+          borderWidth: 0.7,
+          shadowColor: 'rgba(15, 23, 42, 0.08)',
+          shadowBlur: 2,
+        },
+        emphasis: {
+          label: { show: true, color: '#0f172a', fontSize: 11, fontWeight: 700 },
+          itemStyle: {
+            areaColor: '#fff176',
+            borderColor: '#0f172a',
+            borderWidth: 1.6,
+            shadowBlur: 14,
+            shadowColor: 'rgba(15, 23, 42, 0.45)',
+          },
+        },
         select: { disabled: true },
       },
     ],

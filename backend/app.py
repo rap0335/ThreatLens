@@ -28,7 +28,7 @@ DATA_DIR.mkdir(parents=True, exist_ok=True)
 DB_PATH = Path(os.environ.get("THREATLENS_DB_PATH", str(DATA_DIR / "platform.db")))
 STATIC_DIR = APP_DIR / "frontend" / "dist"
 
-app = FastAPI(title="ThreatLens Platform API", version="0.1.0")
+app = FastAPI(title="ThreatLens Platform API", version="0.2.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
@@ -206,34 +206,346 @@ def entities(
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
+@app.get("/api/catalog")
+def catalog() -> dict[str, Any]:
+    try:
+        return oc().entity_catalog()
+    except OpenCTIError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.get("/api/relationships")
+def relationships(
+    search: str = Query(default="", max_length=200),
+    limit: int = Query(default=40, ge=1, le=200),
+    after: str | None = Query(default=None),
+) -> dict[str, Any]:
+    try:
+        return oc().relationships(search=search, limit=limit, after=after)
+    except OpenCTIError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+def _find_connector(connectors: list[dict[str, Any]], key: str,
+                    connector_name: str | None, match: str | None) -> dict[str, Any] | None:
+    for c in connectors:
+        name = (c.get("name") or "").strip()
+        lname = name.lower()
+        if connector_name and lname == connector_name.lower():
+            return c
+        if match == "misp_server":
+            if name == "MISP" or (name.startswith("MISP") and "Feed" not in name and "CIRCL" not in name):
+                return c
+    return None
+
+
+INTEGRATION_CATALOG: list[dict[str, Any]] = [
+    {
+        "key": "ransomwarelive",
+        "name": "Ransomware.live",
+        "kind": "Ransomware victim tracking",
+        "connector_name": "Ransomware.live",
+        "match": None,
+        "author_tokens": ["ransomware.live"],
+        "tabs": ["Reports", "Intrusion sets", "Targeted victims", "World Map · Targeted Countries", "Targeted Sectors"],
+        "description": "Victim disclosures, ransomware group activity and targeted locations/sectors.",
+    },
+    {
+        "key": "misp-server",
+        "name": "MISP Server",
+        "kind": "Local MISP event server",
+        "connector_name": None,
+        "match": "misp_server",
+        "author_tokens": ["misp"],
+        "tabs": ["Reports", "Indicators", "Observables", "Threat actors", "Malware"],
+        "description": "Self-hosted MISP event platform on VM loopback; published events are imported into the unified data layer.",
+    },
+    {
+        "key": "misp-feed",
+        "name": "MISP Feed - CIRCL OSINT",
+        "kind": "MISP feed connector",
+        "connector_name": "MISP Feed - CIRCL OSINT",
+        "match": None,
+        "author_tokens": ["eset", "circl", "misp feed"],
+        "tabs": ["Reports", "Indicators", "Observables"],
+        "description": "CIRCL OSINT MISP feed supplying IOCs and associated reporting.",
+    },
+    {
+        "key": "malwarebazaar",
+        "name": "MalwareBazaar Recent Additions",
+        "kind": "Malware sample intelligence",
+        "connector_name": "MalwareBazaar Recent Additions",
+        "match": None,
+        "author_tokens": ["malwarebazaar"],
+        "tabs": ["Malware", "Observables", "Artifacts"],
+        "description": "Recent malware samples with hashes, families and linked observables/artifacts.",
+    },
+    {
+        "key": "threat-intel-xyz",
+        "name": "threat-intel.xyz Feed Catalog",
+        "kind": "Curated feed catalog",
+        "connector_name": "threat-intel.xyz Feed Catalog",
+        "match": None,
+        "author_tokens": ["threat-intel.xyz", "threat-intel"],
+        "tabs": ["Reports", "Indicators", "Observables"],
+        "description": "Curated external feed catalog and accompanying reports.",
+    },
+    {
+        "key": "mitre",
+        "name": "MITRE ATT&CK",
+        "kind": "Adversary techniques knowledge base",
+        "connector_name": "MITRE ATT&CK",
+        "match": None,
+        "author_tokens": ["mitre"],
+        "tabs": ["Intrusion sets", "Malware", "Tools", "Attack patterns", "Courses of action", "Data sources", "Data components", "Campaigns"],
+        "description": "ATT&CK enterprise knowledge: groups, software, techniques, mitigations and data sources.",
+    },
+    {
+        "key": "reference",
+        "name": "Reference Datasets",
+        "kind": "Reference knowledge",
+        "connector_name": "Reference Datasets",
+        "match": None,
+        "author_tokens": [],
+        "tabs": ["Locations", "Sectors", "Organizations"],
+        "description": "Reference locations, sectors and organizational entities used to normalize intelligence.",
+    },
+]
+
+
+def _integration_rows(connectors: list[dict[str, Any]], authors: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    rows = []
+    for item in INTEGRATION_CATALOG:
+        conn = _find_connector(connectors, item["key"], item.get("connector_name"), item.get("match"))
+        tokens = [t.lower() for t in item.get("author_tokens", [])]
+        author_reports = sum(
+            int(a.get("value") or 0) for a in authors
+            if any(tok in str(a.get("name", "")).lower() for tok in tokens)
+        )
+        if conn:
+            status = conn.get("status") or "unknown"
+            active = bool(conn.get("active"))
+        else:
+            status = "not_configured"
+            active = False
+        rows.append({
+            "key": item["key"],
+            "name": item["name"],
+            "kind": item["kind"],
+            "description": item["description"],
+            "tabs": item["tabs"],
+            "active": active,
+            "status": status,
+            "connected": bool(conn),
+            "connector_name": conn.get("name") if conn else None,
+            "last_seen_at": conn.get("last_seen_at") if conn else None,
+            "author_reports": author_reports,
+        })
+    return rows
+
+
 @app.get("/api/sources")
 def sources() -> dict[str, Any]:
     try:
         o = oc().overview()
-        connectors = oc().connectors()
+        connectors = [c for c in oc().connectors() if c.get("type") == "EXTERNAL_IMPORT"]
         authors = o.get("sources", [])
     except OpenCTIError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
-    pending = [
-        {
-            "name": "MISP server",
-            "type": "external-import",
-            "active": False,
-            "status": "pending_credentials",
-            "note": "Set MISP_URL and MISP_KEY in /home/cti/opencti/.env, then enable the misp-server profile.",
-        },
-        {
-            "name": "MalwareBazaar Recent Additions",
-            "type": "external-import",
-            "active": False,
-            "status": "pending_credentials",
-            "note": "Set MALWAREBAZAAR_AUTH_KEY (abuse.ch Auth-Key), then enable the malwarebazaar profile.",
-        },
-    ]
+
+    integrations = _integration_rows(connectors, authors)
+    pending = []
+    for key, name, match, note_missing in [
+        ("misp-server", "MISP Server", "misp_server",
+         "Add MISP_URL and MISP_KEY to the server-side environment file, then start the MISP connector profile."),
+        ("malwarebazaar", "MalwareBazaar Recent Additions", None,
+         "Add MALWAREBAZAAR_AUTH_KEY (abuse.ch Auth-Key) to the server-side environment file, then start the MalwareBazaar profile."),
+    ]:
+        conn = _find_connector(connectors, key, name, match)
+        if conn and conn.get("active"):
+            continue
+        if conn:
+            pending.append({
+                "name": name,
+                "type": "external-import",
+                "active": False,
+                "status": "inactive",
+                "note": "Connector is configured but not active. Start its backend profile to resume ingestion.",
+            })
+        else:
+            pending.append({
+                "name": name,
+                "type": "external-import",
+                "active": False,
+                "status": "pending_configuration",
+                "note": note_missing,
+            })
     return {
         "connectors": connectors,
         "pending": pending,
         "authors": authors,
+        "integrations": integrations,
+        "generated_at": now_iso(),
+    }
+
+
+@app.get("/api/integrations")
+def integrations() -> dict[str, Any]:
+    return sources()
+
+
+@app.get("/api/data/import")
+def data_import() -> dict[str, Any]:
+    try:
+        o = oc().overview()
+        connectors = oc().connectors()
+        latest_reports = oc().entities("reports", limit=8)
+        latest_observables = oc().entities("observables", limit=8)
+    except OpenCTIError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    authors = o.get("sources", [])
+    rows = _integration_rows(connectors, authors)
+    channels = []
+    for row in rows:
+        if row["key"] == "reference":
+            continue
+        channels.append({
+            "name": row["name"],
+            "kind": row["kind"],
+            "active": row["active"],
+            "status": row["status"],
+            "note": row["description"],
+        })
+    return {
+        "channels": channels,
+        "latest_reports": latest_reports,
+        "latest_observables": latest_observables,
+        "generated_at": now_iso(),
+    }
+
+
+@app.get("/api/data/processing")
+def data_processing() -> dict[str, Any]:
+    try:
+        o = oc().overview()
+        connectors = [c for c in oc().connectors() if c.get("type") == "EXTERNAL_IMPORT"]
+    except OpenCTIError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    workers = [
+        {
+            "name": c["name"],
+            "kind": "ingestion connector",
+            "active": c["active"],
+            "status": c["status"],
+            "last_seen_at": c.get("last_seen_at"),
+        }
+        for c in connectors
+    ]
+    return {
+        "pipeline": [
+            {"step": "1", "name": "Source connectors", "detail": f"{sum(1 for c in connectors if c['active'])} active connectors ingest reports, indicators, observables and knowledge objects."},
+            {"step": "2", "name": "Unified data layer", "detail": f"{len(oc().ENTITY_TABS)} entity tabs are backed by live data and refreshed on demand."},
+            {"step": "3", "name": "Server-side aggregation", "detail": "ThreatLens Control API caches counts, distributions and timelines for 20-30 seconds; tokens never leave the server."},
+            {"step": "4", "name": "Interactive surfaces", "detail": "Command Center, Explorer, dashboards and data tabs all read the same live providers."},
+        ],
+        "workers": workers,
+        "kpis": o.get("kpis", []),
+        "generated_at": now_iso(),
+    }
+
+
+@app.get("/api/data/sharing")
+def data_sharing() -> dict[str, Any]:
+    data = sources()
+    return {
+        "authors": data["authors"],
+        "connectors": data["connectors"],
+        "integrations": data["integrations"],
+        "generated_at": data["generated_at"],
+    }
+
+
+@app.get("/api/data/restriction")
+def data_restriction() -> dict[str, Any]:
+    try:
+        markings = oc().markings()
+        labels = oc().labels(120)
+    except OpenCTIError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return {
+        "markings": markings,
+        "labels": labels,
+        "generated_at": now_iso(),
+    }
+
+
+@app.get("/api/data/trash")
+def data_trash() -> dict[str, Any]:
+    return {
+        "total": 0,
+        "items": [],
+        "note": "Trash is empty. This deployment does not expose soft-deleted objects; removals are permanent.",
+        "generated_at": now_iso(),
+    }
+
+
+@app.get("/api/settings")
+def platform_settings() -> dict[str, Any]:
+    try:
+        o = oc().overview()
+        connectors = [c for c in oc().connectors() if c.get("type") == "EXTERNAL_IMPORT"]
+        markings = oc().markings()
+        labels = oc().labels(120)
+    except OpenCTIError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    ai = _ai_status()
+    active_connectors = sum(1 for c in connectors if c.get("active"))
+    integration_groups = sorted({t["group"] for t in oc().ENTITY_TABS})
+    return {
+        "parameters": {
+            "version": app.version,
+            "generated_at": now_iso(),
+            "timezone": "UTC",
+            "data_engine": "Connected · server-side GraphQL adapter",
+            "cache_ttl_seconds": 20,
+            "entity_tabs": len(oc().ENTITY_TABS),
+            "navigation_groups": len(integration_groups),
+            "entity_tab_groups": integration_groups,
+            "assistant_mode": "local-only",
+            "assistant_configured": ai["configured"],
+        },
+        "security": {
+            "secrets_server_side": True,
+            "token_exposed_to_browser": False,
+            "auth_mode": "Network-restricted deployment",
+            "active_connectors": active_connectors,
+            "total_connectors": len(connectors),
+            "marking_definitions": len(markings),
+            "browser_secret_storage": "None — the SPA only calls same-origin /api endpoints.",
+            "firewall_note": "ThreatLens API and engine endpoints stay on the internal network; connector keys live in chmod-600 server .env files.",
+        },
+        "customization": {
+            "brand": "ThreatLens",
+            "tagline": "CTI Command",
+            "theme": "Clean-room light shell with dark navigation",
+            "map_palette": "Yellow to red targeting intensity",
+            "navigation": "All portal groups mirrored with live data-backed tabs",
+        },
+        "taxonomies": {
+            "markings": markings,
+            "labels_total": labels["total"],
+            "labels": labels["items"][:60],
+        },
+        "activity": {
+            "kpis": o.get("kpis", []),
+            "authors": o.get("sources", []),
+            "connectors": connectors,
+        },
+        "file_indexing": {
+            "enabled": False,
+            "note": "No file indexing engine is attached. Uploaded artifacts and sample observables remain searchable in Observations → Artifacts / Observables.",
+            "observables": next((k["value"] for k in o.get("kpis", []) if k["key"] == "observables"), 0),
+        },
         "generated_at": now_iso(),
     }
 
@@ -343,7 +655,7 @@ def ai_status() -> dict[str, Any]:
     return _ai_status()
 
 
-def _build_brief(o: dict[str, Any]) -> dict[str, Any]:
+def _build_brief(o: dict[str, Any], connectors: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     kpis = {k["key"]: k for k in o.get("kpis", [])}
     threats = o.get("threats", [])
     sectors = o.get("sectors", [])
@@ -374,11 +686,30 @@ def _build_brief(o: dict[str, Any]) -> dict[str, Any]:
             f"from the live aggregation API so it works fully offline."
         ),
     ]
+    conns = connectors or []
+    active_names = [c.get("name", "") for c in conns if c.get("active")]
+    misp_server_active = any(
+        n == "MISP" or (n.startswith("MISP") and "Feed" not in n and "CIRCL" not in n)
+        for n in active_names
+    )
+    malwarebazaar_active = any("MalwareBazaar" in n for n in active_names)
+    pending_labels = []
+    if not misp_server_active:
+        pending_labels.append("MISP Server")
+    if not malwarebazaar_active:
+        pending_labels.append("MalwareBazaar Recent Additions")
+    if pending_labels:
+        integration_bullet = "Pending integrations: " + " and ".join(pending_labels)
+    else:
+        integration_bullet = (
+            "All planned source integrations are active: MISP Server, MalwareBazaar Recent Additions, "
+            "Ransomware.Live, threat-intel.xyz, MITRE ATT&CK, MISP Feed - CIRCL OSINT and Reference Datasets"
+        )
     bullets = [
         f"Top threat: {threats[0]['name']} ({threats[0]['value']} target relationships)" if threats else "No threat relationships yet",
         f"Top target sector: {sectors[0]['name']} ({sectors[0]['value']})" if sectors else "No sector data yet",
         f"Top target country: {countries[0]['name']} ({countries[0]['value']})" if countries else "No country data yet",
-        f"Pending integrations: MISP server (credentials) and MalwareBazaar (Auth-Key)",
+        integration_bullet,
     ]
     return {
         "title": "Combined Multi-Source Data Brief",
@@ -393,7 +724,9 @@ def _build_brief(o: dict[str, Any]) -> dict[str, Any]:
 @app.get("/api/ai/brief")
 def ai_brief() -> dict[str, Any]:
     try:
-        return _build_brief(oc().overview())
+        o = oc().overview()
+        connectors = oc().connectors()
+        return _build_brief(o, connectors)
     except OpenCTIError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 

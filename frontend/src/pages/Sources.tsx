@@ -1,11 +1,22 @@
 import { useEffect, useState } from 'react';
-import { Activity, AlertCircle, CheckCircle2, Clock, Database, RefreshCw, ShieldCheck } from 'lucide-react';
+import { Activity, AlertCircle, CheckCircle2, Clock, Database, Layers, RefreshCw, ShieldCheck } from 'lucide-react';
 import { api } from '../api';
 import type { SourcesResponse } from '../api';
 import EChart from '../components/EChart';
 import ChartCard from '../components/ChartCard';
 import { donutOption } from '../charts';
-import { formatDate, formatNumber } from '../router';
+import { entitySlugForLabel, formatDate, formatNumber, goExplorer } from '../router';
+
+const STATUS_LABEL: Record<string, string> = {
+  healthy: 'healthy',
+  degraded: 'degraded',
+  critical: 'critical',
+  inactive: 'inactive',
+  not_configured: 'not configured',
+  pending_configuration: 'pending configuration',
+  pending_credentials: 'pending credentials',
+  unknown: 'unknown',
+};
 
 export default function Sources() {
   const [data, setData] = useState<SourcesResponse | null>(null);
@@ -26,18 +37,19 @@ export default function Sources() {
   useEffect(() => { void load(); }, []);
 
   if (loading && !data) return <div className="page"><div className="skeleton panel-skeleton" style={{ height: 260 }} /></div>;
-  if (error || !data) return <div className="page"><div className="error-banner"><div><strong>Unable to load sources</strong><p>{error}</p></div><button className="btn" onClick={() => void load()}>Retry</button></div></div>;
+  if (error || !data) return <div className="page"><div className="error-banner"><div><strong>Unable to load integrations</strong><p>{error}</p></div><button className="btn" onClick={() => void load()}>Retry</button></div></div>;
 
   const healthy = data.connectors.filter((c) => c.status === 'healthy').length;
   const active = data.connectors.filter((c) => c.active).length;
   const totalReports = data.authors.reduce((sum, a) => sum + a.value, 0);
+  const integrations = data.integrations || [];
 
   return (
     <div className="page">
       <div className="page-title-row">
         <div>
-          <h1>Sources</h1>
-          <p>Integration hub health, coverage and backend data flow</p>
+          <h1>Integrations</h1>
+          <p>Integration hub health, coverage and every core tab fed by each connected source</p>
         </div>
         <button className="btn" onClick={() => void load()} disabled={loading}><RefreshCw size={14} className={loading ? 'spin' : ''} /> Refresh</button>
       </div>
@@ -45,8 +57,51 @@ export default function Sources() {
       <div className="stat-grid">
         <div className="stat-card panel"><span className="stat-icon blue"><Database size={18} /></span><div><span className="stat-label">Active connectors</span><strong>{active}</strong><span className="stat-note">{healthy} healthy</span></div></div>
         <div className="stat-card panel"><span className="stat-icon violet"><Activity size={18} /></span><div><span className="stat-label">Report records</span><strong>{formatNumber(totalReports)}</strong><span className="stat-note">across {data.authors.length} source authors</span></div></div>
-        <div className="stat-card panel"><span className="stat-icon amber"><Clock size={18} /></span><div><span className="stat-label">Pending integrations</span><strong>{data.pending.length}</strong><span className="stat-note">awaiting credentials</span></div></div>
+        <div className="stat-card panel"><span className="stat-icon amber"><Clock size={18} /></span><div><span className="stat-label">Pending integrations</span><strong>{data.pending.length}</strong><span className="stat-note">{data.pending.length ? 'awaiting configuration or activation' : 'all planned integrations active'}</span></div></div>
       </div>
+
+      <section className="panel">
+        <header className="panel-head">
+          <div>
+            <h3><Layers size={16} /> Integrated sources &amp; core tabs</h3>
+            <p>Every integration lists the core platform tabs it feeds · click a tab to open the live data behind it</p>
+          </div>
+        </header>
+        <div className="panel-body integration-grid">
+          {integrations.map((item) => (
+            <article className={`integration-card${item.active ? '' : ' inactive'}`} key={item.key}>
+              <div className="integration-card-top">
+                <div>
+                  <span className="integration-kind">{item.kind}</span>
+                  <h4>{item.name}</h4>
+                </div>
+                <span className={`status-badge ${item.status}`}>
+                  {item.status === 'healthy' ? <CheckCircle2 size={12} /> : <AlertCircle size={12} />} {STATUS_LABEL[item.status] || item.status.replace(/_/g, ' ')}
+                </span>
+              </div>
+              <p className="integration-desc">{item.description}</p>
+              <div className="integration-meta">
+                <span>{item.author_reports.toLocaleString()} report(s)</span>
+                {item.last_seen_at && <span>last seen {formatDate(item.last_seen_at, true)}</span>}
+                {item.connector_name && <span className="type-chip">{item.connector_name}</span>}
+              </div>
+              <div className="integration-tabs" aria-label={`${item.name} tabs`}>
+                {item.tabs.map((tab) => {
+                  const slug = entitySlugForLabel(tab);
+                  return slug ? (
+                    <button key={tab} type="button" className="integration-tab" onClick={() => goExplorer(slug)}>
+                      {tab}
+                    </button>
+                  ) : (
+                    <span key={tab} className="integration-tab static">{tab}</span>
+                  );
+                })}
+              </div>
+            </article>
+          ))}
+          {!integrations.length && <div className="empty-cell">No integrations registered yet.</div>}
+        </div>
+      </section>
 
       <div className="two-col sources-cols">
         <section className="panel">
@@ -73,14 +128,14 @@ export default function Sources() {
 
         <section className="panel">
           <header className="panel-head">
-            <div><h3>Pending integrations</h3><p>Connector definitions are ready; credentials are required to start them</p></div>
+            <div><h3>Pending integrations</h3><p>Connector definitions that are configured but not yet active</p></div>
           </header>
           <div className="panel-body source-cards">
             {data.pending.map((p) => (
               <div className="source-card pending" key={p.name}>
                 <div className="source-card-top">
                   <span className="source-card-name">{p.name}</span>
-                  <span className="status-badge pending_credentials"><Clock size={12} /> pending credentials</span>
+                  <span className={`status-badge ${p.status}`}><Clock size={12} /> {STATUS_LABEL[p.status] || p.status.replace(/_/g, ' ')}</span>
                 </div>
                 <p className="source-card-note">{p.note}</p>
               </div>
@@ -92,7 +147,10 @@ export default function Sources() {
 
       <div className="two-col sources-cols">
         <ChartCard title="Report Contribution by Source" subtitle="Reports ingested per author / source">
-          <EChart option={donutOption(data.authors, 'reports', 7)} height={330} />
+          <EChart option={donutOption(data.authors, 'reports', 7)} height={330} onClick={(p) => {
+            const name = (p as { name?: string })?.name;
+            if (name && name !== 'Other') goExplorer('reports', name);
+          }} />
         </ChartCard>
 
         <section className="panel flow-panel">
@@ -103,7 +161,7 @@ export default function Sources() {
             <ol className="flow-list">
               <li>
                 <span className="flow-num">1</span>
-                <div><strong>Ingestion layer</strong><p>Connectors (ransomware.live, MISP, MalwareBazaar, ATT&amp;CK, feed catalog) write objects into the internal CTI data engine.</p></div>
+                <div><strong>Ingestion layer</strong><p>Connectors (Ransomware.live, MISP, MalwareBazaar, MITRE ATT&amp;CK, threat-intel.xyz) write objects into the internal CTI data engine.</p></div>
               </li>
               <li>
                 <span className="flow-num">2</span>

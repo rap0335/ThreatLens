@@ -61,10 +61,60 @@ export interface EntityItem {
 export interface EntityResponse {
   type: string;
   slug: string;
+  label?: string;
   total: number;
   items: EntityItem[];
   next_cursor: string | null;
   has_next: boolean;
+}
+
+export interface CatalogTab {
+  group: string;
+  slug: string;
+  label: string;
+  type: string;
+  count: number;
+}
+
+export interface CatalogGroup {
+  name: string;
+  tabs: CatalogTab[];
+}
+
+export interface CatalogResponse {
+  groups: CatalogGroup[];
+  tabs: CatalogTab[];
+  generated_at: string;
+}
+
+export interface RelationshipItem {
+  id: string;
+  relationship_type: string;
+  entity_type: string;
+  created_at: string | null;
+  from: { id: string; entity_type: string; title: string };
+  to: { id: string; entity_type: string; title: string };
+}
+
+export interface RelationshipsResponse {
+  total: number;
+  items: RelationshipItem[];
+  next_cursor: string | null;
+  has_next: boolean;
+}
+
+export interface IntegrationRow {
+  key: string;
+  name: string;
+  kind: string;
+  description: string;
+  tabs: string[];
+  active: boolean;
+  status: string;
+  connected: boolean;
+  connector_name: string | null;
+  last_seen_at: string | null;
+  author_reports: number;
 }
 
 export interface Provider {
@@ -122,6 +172,59 @@ export interface SourcesResponse {
   connectors: ConnectorInfo[];
   pending: PendingSource[];
   authors: DistItem[];
+  integrations?: IntegrationRow[];
+  generated_at: string;
+}
+
+export interface DataImportResponse {
+  channels: { name: string; kind: string; active: boolean; status: string; note: string }[];
+  latest_reports: EntityResponse;
+  latest_observables: EntityResponse;
+  generated_at: string;
+}
+
+export interface DataProcessingResponse {
+  pipeline: { step: string; name: string; detail: string }[];
+  workers: { name: string; kind: string; active: boolean; status: string; last_seen_at: string | null }[];
+  kpis: Kpi[];
+  generated_at: string;
+}
+
+export interface DataSharingResponse {
+  authors: DistItem[];
+  connectors: ConnectorInfo[];
+  integrations: IntegrationRow[];
+  generated_at: string;
+}
+
+export interface DataRestrictionResponse {
+  markings: { id: string; definition: string; definition_type: string | null }[];
+  labels: { total: number; items: { id: string; value: string }[] };
+  generated_at: string;
+}
+
+export interface DataTrashResponse {
+  total: number;
+  items: unknown[];
+  note: string;
+  generated_at: string;
+}
+
+export interface SettingsResponse {
+  parameters: Record<string, unknown>;
+  security: Record<string, unknown>;
+  customization: Record<string, unknown>;
+  taxonomies: {
+    markings: { id: string; definition: string; definition_type: string | null }[];
+    labels_total: number;
+    labels: { id: string; value: string }[];
+  };
+  activity: {
+    kpis: Kpi[];
+    authors: DistItem[];
+    connectors: ConnectorInfo[];
+  };
+  file_indexing: Record<string, unknown>;
   generated_at: string;
 }
 
@@ -173,7 +276,22 @@ export const api = {
     const qs = q.toString();
     return request<EntityResponse>(`/api/entities/${encodeURIComponent(slug)}${qs ? `?${qs}` : ''}`);
   },
+  catalog: () => request<CatalogResponse>('/api/catalog'),
+  relationships: (params: { search?: string; limit?: number; after?: string } = {}) => {
+    const q = new URLSearchParams();
+    if (params.search) q.set('search', params.search);
+    if (params.limit) q.set('limit', String(params.limit));
+    if (params.after) q.set('after', params.after);
+    const qs = q.toString();
+    return request<RelationshipsResponse>(`/api/relationships${qs ? `?${qs}` : ''}`);
+  },
   sources: () => request<SourcesResponse>('/api/sources'),
+  dataImport: () => request<DataImportResponse>('/api/data/import'),
+  dataProcessing: () => request<DataProcessingResponse>('/api/data/processing'),
+  dataSharing: () => request<DataSharingResponse>('/api/data/sharing'),
+  dataRestriction: () => request<DataRestrictionResponse>('/api/data/restriction'),
+  dataTrash: () => request<DataTrashResponse>('/api/data/trash'),
+  settings: () => request<SettingsResponse>('/api/settings'),
   providers: () => request<Provider[]>('/api/providers'),
   dashboards: () => request<DashboardSummary[]>('/api/dashboards'),
   dashboard: (id: string) => request<Dashboard>(`/api/dashboards/${id}`),

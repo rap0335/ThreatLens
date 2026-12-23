@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 ENV_FILE = os.environ.get("OPENCTI_ENV_FILE", "/home/cti/opencti/.env")
-OPENCTI_URL = os.environ.get("OPENCTI_URL", "http://127.0.0.1:8082").rstrip("/")
+OPENCTI_URL = os.environ.get("OPENCTI_URL", "http://127.0.0.1:8080").rstrip("/")
 GRAPHQL_URL = f"{OPENCTI_URL}/graphql"
 
 _cache_lock = threading.Lock()
@@ -40,6 +40,12 @@ def _read_token() -> str:
 
 class OpenCTIError(RuntimeError):
     pass
+
+
+def clean_source_name(value: str | None) -> str:
+    """Replace engine-vendor names in upstream source metadata for display."""
+    name = (value or "").strip() or "Unknown"
+    return name.replace("Filigran", "Reference Datasets").replace("OpenCTI", "Reference")
 
 
 class OpenCTIClient:
@@ -201,7 +207,7 @@ class OpenCTIClient:
                 rows.append({
                     "created": node.get("created"),
                     "created_at": node.get("created_at"),
-                    "source": ((node.get("createdBy") or {}).get("name") or "Unknown"),
+                    "source": clean_source_name((node.get("createdBy") or {}).get("name")),
                 })
             if not page.get("hasNextPage"):
                 break
@@ -291,7 +297,7 @@ class OpenCTIClient:
                 [
                     {"key": ["relationship_type"], "values": ["targets"], "operator": "eq", "mode": "or"},
                     {"key": ["toTypes"], "values": ["Country"], "operator": "eq", "mode": "or"},
-                ], True, 100,
+                ], True, 300,
             )
             sectors_f = pool.submit(
                 self._distribution,
@@ -346,16 +352,76 @@ class OpenCTIClient:
         }
 
     # --------------------------------------------------------------- explorer
-    SLUG_TO_TYPE = {
-        "reports": "Report",
-        "indicators": "Indicator",
-        "malware": "Malware",
-        "intrusion-sets": "Intrusion-Set",
-        "observables": "Stix-Cyber-Observable",
-        "attack-patterns": "Attack-Pattern",
-        "threat-actors": "Threat-Actor",
+    # Clean-room entity catalog mirroring the portal's analytical groups. Each
+    # tab is backed by a live type in the internal data engine.
+    ENTITY_TABS: list[dict[str, Any]] = [
+        # Analyses
+        {"group": "Analyses", "slug": "reports", "label": "Reports", "type": "Report", "query": "core"},
+        {"group": "Analyses", "slug": "groupings", "label": "Groupings", "type": "Grouping", "query": "core"},
+        {"group": "Analyses", "slug": "malware-analyses", "label": "Malware analyses", "type": "Malware-Analysis", "query": "core"},
+        {"group": "Analyses", "slug": "security-coverages", "label": "Security coverages", "type": "Security-Coverage", "query": "core"},
+        {"group": "Analyses", "slug": "notes", "label": "Notes", "type": "Note", "query": "core"},
+        {"group": "Analyses", "slug": "external-references", "label": "External references", "type": "External-Reference", "query": "none"},
+        # Cases
+        {"group": "Cases", "slug": "incident-responses", "label": "Incident responses", "type": "Case-Incident", "query": "core"},
+        {"group": "Cases", "slug": "requests-for-information", "label": "Requests for information", "type": "Case-Rfi", "query": "core"},
+        {"group": "Cases", "slug": "requests-for-takedown", "label": "Requests for takedown", "type": "Case-Rft", "query": "core"},
+        {"group": "Cases", "slug": "tasks", "label": "Tasks", "type": "Task", "query": "core"},
+        {"group": "Cases", "slug": "feedbacks", "label": "Feedbacks", "type": "Feedback", "query": "core"},
+        # Events
+        {"group": "Events", "slug": "incidents", "label": "Incidents", "type": "Incident", "query": "core"},
+        {"group": "Events", "slug": "sightings", "label": "Sightings", "type": "Sighting", "query": "none"},
+        {"group": "Events", "slug": "observed-data", "label": "Observed data", "type": "Observed-Data", "query": "core"},
+        # Observations
+        {"group": "Observations", "slug": "observables", "label": "Observables", "type": "Stix-Cyber-Observable", "query": "observable"},
+        {"group": "Observations", "slug": "artifacts", "label": "Artifacts", "type": "Artifact", "query": "observable"},
+        {"group": "Observations", "slug": "indicators", "label": "Indicators", "type": "Indicator", "query": "core"},
+        {"group": "Observations", "slug": "infrastructures", "label": "Infrastructures", "type": "Infrastructure", "query": "core"},
+        # Threats
+        {"group": "Threats", "slug": "threat-actors-group", "label": "Threat actors (group)", "type": "Threat-Actor-Group", "query": "core"},
+        {"group": "Threats", "slug": "threat-actors-individual", "label": "Threat actors (individual)", "type": "Threat-Actor-Individual", "query": "core"},
+        {"group": "Threats", "slug": "intrusion-sets", "label": "Intrusion sets", "type": "Intrusion-Set", "query": "core"},
+        {"group": "Threats", "slug": "campaigns", "label": "Campaigns", "type": "Campaign", "query": "core"},
+        # Arsenal
+        {"group": "Arsenal", "slug": "malware", "label": "Malware", "type": "Malware", "query": "core"},
+        {"group": "Arsenal", "slug": "channels", "label": "Channels", "type": "Channel", "query": "core"},
+        {"group": "Arsenal", "slug": "tools", "label": "Tools", "type": "Tool", "query": "core"},
+        {"group": "Arsenal", "slug": "vulnerabilities", "label": "Vulnerabilities", "type": "Vulnerability", "query": "core"},
+        # Techniques
+        {"group": "Techniques", "slug": "attack-patterns", "label": "Attack patterns", "type": "Attack-Pattern", "query": "core"},
+        {"group": "Techniques", "slug": "narratives", "label": "Narratives", "type": "Narrative", "query": "core"},
+        {"group": "Techniques", "slug": "courses-of-action", "label": "Courses of action", "type": "Course-Of-Action", "query": "core"},
+        {"group": "Techniques", "slug": "data-components", "label": "Data components", "type": "Data-Component", "query": "core"},
+        {"group": "Techniques", "slug": "data-sources", "label": "Data sources", "type": "Data-Source", "query": "core"},
+        # Entities
+        {"group": "Entities", "slug": "sectors", "label": "Sectors", "type": "Sector", "query": "core"},
+        {"group": "Entities", "slug": "events", "label": "Events", "type": "Event", "query": "core"},
+        {"group": "Entities", "slug": "organizations", "label": "Organizations", "type": "Organization", "query": "core"},
+        {"group": "Entities", "slug": "security-platforms", "label": "Security platforms", "type": "SecurityPlatform", "query": "core"},
+        {"group": "Entities", "slug": "systems", "label": "Systems", "type": "System", "query": "core"},
+        {"group": "Entities", "slug": "individuals", "label": "Individuals", "type": "Individual", "query": "core"},
+        # Locations
+        {"group": "Locations", "slug": "regions", "label": "Regions", "type": "Region", "query": "core"},
+        {"group": "Locations", "slug": "countries", "label": "Countries", "type": "Country", "query": "core"},
+        {"group": "Locations", "slug": "administrative-areas", "label": "Administrative areas", "type": "Administrative-Area", "query": "core"},
+        {"group": "Locations", "slug": "cities", "label": "Cities", "type": "City", "query": "core"},
+        {"group": "Locations", "slug": "positions", "label": "Positions", "type": "Position", "query": "core"},
+        # Data
+        {"group": "Data", "slug": "all-entities", "label": "Entities", "type": "Stix-Core-Object", "query": "core"},
+    ]
+    SLUG_TO_TYPE = {t["slug"]: t["type"] for t in ENTITY_TABS}
+    TYPE_TO_SLUG = {t["type"]: t["slug"] for t in ENTITY_TABS}
+    TAB_BY_SLUG = {t["slug"]: t for t in ENTITY_TABS}
+    # Backwards-compatible aliases from the first ThreatLens release.
+    SLUG_ALIASES = {"threat-actors": "threat-actors-group"}
+    OBSERVABLE_TYPES = {
+        "Stix-Cyber-Observable", "Artifact", "StixFile", "Stixfile", "Domain-Name", "Url",
+        "IPv4-Addr", "IPv6-Addr", "Email-Addr", "Windows-Registry-Key", "Text", "Mac-Addr",
+        "User-Account", "Mutex", "Process", "Software", "Hostname", "X509-Certificate",
+        "Email-Message", "Network-Traffic", "Cryptographic-Key", "Cryptocurrency-Wallet",
+        "Credential", "User-Agent", "Bank-Account", "Phone-Number", "Payment-Card",
+        "Media-Content", "Persona", "IMEI", "ICCID", "IMSI", "Tracking-Number",
     }
-    TYPE_TO_SLUG = {v: k for k, v in SLUG_TO_TYPE.items()}
 
     ENTITY_QUERY = """
     query($filters: FilterGroup, $first: Int, $after: ID, $search: String) {
@@ -386,62 +452,256 @@ class OpenCTIClient:
     }
     """
 
+    OBSERVABLE_QUERY = """
+    query($types: [String!], $first: Int, $after: ID, $search: String) {
+      stixCyberObservables(
+        types: $types, first: $first, after: $after, search: $search,
+        orderBy: created_at, orderMode: desc
+      ) {
+        pageInfo { globalCount hasNextPage endCursor }
+        edges {
+          cursor
+          node {
+            id
+            entity_type
+            representative { main secondary }
+            created_at
+            createdBy { name }
+            objectMarking { definition }
+            objectLabel { value }
+            ... on StixCyberObservable { observable_value }
+          }
+        }
+      }
+    }
+    """
+
+    RELATIONSHIPS_QUERY = """
+    query($first: Int, $after: ID, $search: String) {
+      stixCoreRelationships(
+        first: $first, after: $after, search: $search,
+        orderBy: created_at, orderMode: desc
+      ) {
+        pageInfo { globalCount hasNextPage endCursor }
+        edges {
+          cursor
+          node {
+            id
+            relationship_type
+            entity_type
+            created_at
+            from {
+              ... on StixCoreObject { id entity_type representative { main } }
+              ... on StixCyberObservable { id entity_type representative { main } }
+            }
+            to {
+              ... on StixCoreObject { id entity_type representative { main } }
+              ... on StixCyberObservable { id entity_type representative { main } }
+            }
+          }
+        }
+      }
+    }
+    """
+
+    @staticmethod
+    def _item_from_node(node: dict[str, Any]) -> dict[str, Any]:
+        rep = node.get("representative") or {}
+        title = rep.get("main") or node.get("name") or node.get("observable_value") or node.get("id")
+        subtitle = rep.get("secondary") or ""
+        meta: dict[str, Any] = {}
+        for field in ("published", "report_types", "pattern_type", "pattern",
+                      "x_opencti_score", "valid_from", "x_mitre_id"):
+            if node.get(field) not in (None, "", [], {}):
+                # Present the score under a neutral key so engine-specific
+                # field prefixes never surface in the ThreatLens UI.
+                meta["score" if field == "x_opencti_score" else field] = node[field]
+        return {
+            "id": node.get("id"),
+            "entity_type": node.get("entity_type"),
+            "title": title,
+            "subtitle": subtitle,
+            "source": clean_source_name((node.get("createdBy") or {}).get("name")),
+            "created": node.get("created") or node.get("created_at"),
+            "ingested_at": node.get("created_at"),
+            "marking": [m.get("definition") for m in (node.get("objectMarking") or []) if m.get("definition")],
+            "labels": [l.get("value") for l in (node.get("objectLabel") or []) if l.get("value")],
+            "meta": meta,
+        }
+
+    def _resolve_tab(self, type_or_slug: str) -> dict[str, Any]:
+        key = type_or_slug.strip().lower()
+        slug = self.SLUG_ALIASES.get(key, key)
+        if slug in self.TAB_BY_SLUG:
+            return self.TAB_BY_SLUG[slug]
+        for tab in self.ENTITY_TABS:
+            if tab["type"].lower() == key or tab["label"].lower() == key:
+                return tab
+        query = "observable" if type_or_slug in self.OBSERVABLE_TYPES else "core"
+        return {"group": "Explorer", "slug": slug, "label": type_or_slug, "type": type_or_slug, "query": query}
+
     def entities(self, type_or_slug: str, search: str = "", limit: int = 40,
                  after: str | None = None) -> dict[str, Any]:
-        slug = type_or_slug.lower()
-        entity_type = self.SLUG_TO_TYPE.get(slug, type_or_slug)
-        filters = {
-            "mode": "and",
-            "filters": [{
-                "key": ["entity_type"], "values": [entity_type],
-                "operator": "eq", "mode": "or",
-            }],
-            "filterGroups": [],
-        }
-        variables: dict[str, Any] = {
-            "filters": filters,
-            "first": max(1, min(limit, 200)),
-        }
-        if after:
-            variables["after"] = after
-        if search.strip():
-            variables["search"] = search.strip()
-        data = self.graphql(self.ENTITY_QUERY, variables)
-        conn = data.get("stixCoreObjects") or {}
+        tab = self._resolve_tab(type_or_slug)
+        entity_type = tab["type"]
+        slug = tab["slug"]
+        mode = tab.get("query", "core")
+        first = max(1, min(limit, 200))
+        if mode == "none":
+            return {"type": entity_type, "slug": slug, "label": tab["label"],
+                    "total": 0, "items": [], "next_cursor": None, "has_next": False}
+
+        if mode == "observable":
+            variables: dict[str, Any] = {"types": [entity_type], "first": first}
+            if after:
+                variables["after"] = after
+            if search.strip():
+                variables["search"] = search.strip()
+            data = self.graphql(self.OBSERVABLE_QUERY, variables)
+            conn = data.get("stixCyberObservables") or {}
+        else:
+            variables = {"first": first}
+            if entity_type not in ("Stix-Core-Object", "", None):
+                variables["filters"] = {
+                    "mode": "and",
+                    "filters": [{
+                        "key": ["entity_type"], "values": [entity_type],
+                        "operator": "eq", "mode": "or",
+                    }],
+                    "filterGroups": [],
+                }
+            if after:
+                variables["after"] = after
+            if search.strip():
+                variables["search"] = search.strip()
+            data = self.graphql(self.ENTITY_QUERY, variables)
+            conn = data.get("stixCoreObjects") or {}
+
         page = conn.get("pageInfo") or {}
-        items = []
-        for edge in conn.get("edges") or []:
-            node = edge.get("node") or {}
-            rep = node.get("representative") or {}
-            title = rep.get("main") or node.get("name") or node.get("observable_value") or node.get("id")
-            subtitle = rep.get("secondary") or ""
-            meta: dict[str, Any] = {}
-            for field in ("published", "report_types", "pattern_type", "pattern",
-                          "x_opencti_score", "valid_from", "x_mitre_id"):
-                if node.get(field) not in (None, "", [], {}):
-                    # Present the score under a neutral key so engine-specific
-                    # field prefixes never surface in the ThreatLens UI.
-                    meta["score" if field == "x_opencti_score" else field] = node[field]
-            items.append({
-                "id": node.get("id"),
-                "entity_type": node.get("entity_type"),
-                "title": title,
-                "subtitle": subtitle,
-                "source": ((node.get("createdBy") or {}).get("name") or "Unknown"),
-                "created": node.get("created") or node.get("created_at"),
-                "ingested_at": node.get("created_at"),
-                "marking": [m.get("definition") for m in (node.get("objectMarking") or []) if m.get("definition")],
-                "labels": [l.get("value") for l in (node.get("objectLabel") or []) if l.get("value")],
-                "meta": meta,
-            })
+        items = [self._item_from_node(edge.get("node") or {}) for edge in (conn.get("edges") or [])]
         return {
             "type": entity_type,
-            "slug": self.TYPE_TO_SLUG.get(entity_type, entity_type.lower()),
+            "slug": slug,
+            "label": tab["label"],
             "total": int(page.get("globalCount") or 0),
             "items": items,
             "next_cursor": page.get("endCursor") if page.get("hasNextPage") else None,
             "has_next": bool(page.get("hasNextPage")),
         }
+
+    # --------------------------------------------------------------- catalog
+    def _entity_counts(self) -> tuple[dict[str, int], int]:
+        dist_q = (
+            'query { stixCoreObjectsDistribution(field: "entity_type", operation: count, limit: 100) '
+            '{ label value } }'
+        )
+        data = self.graphql(dist_q)
+        counts = {
+            str(row.get("label")): int(row.get("value") or 0)
+            for row in (data.get("stixCoreObjectsDistribution") or [])
+        }
+        try:
+            obs_q = "query { stixCyberObservables(first: 1) { pageInfo { globalCount } } }"
+            obs_data = self.graphql(obs_q)
+            obs_total = int(
+                ((obs_data.get("stixCyberObservables") or {}).get("pageInfo") or {}).get("globalCount") or 0
+            )
+        except OpenCTIError:
+            obs_total = sum(counts.get(t, 0) for t in self.OBSERVABLE_TYPES)
+        return counts, obs_total
+
+    def entity_catalog(self) -> dict[str, Any]:
+        def build() -> dict[str, Any]:
+            counts, obs_total = self._entity_counts()
+            tabs = []
+            groups: list[dict[str, Any]] = []
+            group_index: dict[str, dict[str, Any]] = {}
+            for tab in self.ENTITY_TABS:
+                t = tab["type"]
+                if t == "Stix-Cyber-Observable":
+                    count = obs_total
+                elif t == "Stix-Core-Object":
+                    count = sum(counts.values())
+                else:
+                    count = counts.get(t, 0)
+                    if not count and t == "StixFile":
+                        count = counts.get("Stixfile", 0)
+                entry = {
+                    "group": tab["group"], "slug": tab["slug"], "label": tab["label"],
+                    "type": t, "count": count,
+                }
+                tabs.append(entry)
+                if tab["group"] not in group_index:
+                    group_index[tab["group"]] = {"name": tab["group"], "tabs": []}
+                    groups.append(group_index[tab["group"]])
+                group_index[tab["group"]]["tabs"].append(entry)
+            return {"groups": groups, "tabs": tabs,
+                    "generated_at": dt.datetime.now(dt.timezone.utc).isoformat()}
+
+        return self._cached("entity_catalog", 30, build)
+
+    # ---------------------------------------------------------- relationships
+    def relationships(self, search: str = "", limit: int = 40,
+                      after: str | None = None) -> dict[str, Any]:
+        variables: dict[str, Any] = {"first": max(1, min(limit, 200))}
+        if after:
+            variables["after"] = after
+        if search.strip():
+            variables["search"] = search.strip()
+        data = self.graphql(self.RELATIONSHIPS_QUERY, variables)
+        conn = data.get("stixCoreRelationships") or {}
+        page = conn.get("pageInfo") or {}
+        items = []
+        for edge in conn.get("edges") or []:
+            node = edge.get("node") or {}
+            src = node.get("from") or {}
+            dst = node.get("to") or {}
+            items.append({
+                "id": node.get("id"),
+                "relationship_type": node.get("relationship_type"),
+                "entity_type": node.get("entity_type"),
+                "created_at": node.get("created_at"),
+                "from": {
+                    "id": src.get("id"), "entity_type": src.get("entity_type"),
+                    "title": (src.get("representative") or {}).get("main") or src.get("id"),
+                },
+                "to": {
+                    "id": dst.get("id"), "entity_type": dst.get("entity_type"),
+                    "title": (dst.get("representative") or {}).get("main") or dst.get("id"),
+                },
+            })
+        return {
+            "total": int(page.get("globalCount") or 0),
+            "items": items,
+            "next_cursor": page.get("endCursor") if page.get("hasNextPage") else None,
+            "has_next": bool(page.get("hasNextPage")),
+        }
+
+    # --------------------------------------------------------- taxonomies
+    def markings(self) -> list[dict[str, Any]]:
+        q = "query { markingDefinitions(first: 100) { edges { node { id definition definition_type } } } }"
+        try:
+            data = self.graphql(q)
+        except OpenCTIError:
+            return []
+        out = []
+        for edge in (data.get("markingDefinitions") or {}).get("edges") or []:
+            node = edge.get("node") or {}
+            if node.get("definition"):
+                out.append({"id": node.get("id"), "definition": node.get("definition"),
+                            "definition_type": node.get("definition_type")})
+        return out
+
+    def labels(self, limit: int = 120) -> dict[str, Any]:
+        q = "query($first: Int) { labels(first: $first, orderBy: value) { pageInfo { globalCount } edges { node { id value } } } }"
+        try:
+            data = self.graphql(q, {"first": max(1, min(limit, 500))})
+        except OpenCTIError:
+            return {"total": 0, "items": []}
+        conn = data.get("labels") or {}
+        items = [{"id": (e.get("node") or {}).get("id"), "value": (e.get("node") or {}).get("value")}
+                 for e in conn.get("edges") or [] if (e.get("node") or {}).get("value")]
+        return {"total": int((conn.get("pageInfo") or {}).get("globalCount") or len(items)), "items": items}
 
     # --------------------------------------------------------------- sources
     def connectors(self) -> list[dict[str, Any]]:
@@ -463,10 +723,8 @@ class OpenCTIClient:
             return []
         out = []
         for c in data.get("connectors") or []:
-            if not c.get("last_seen_at"):
-                continue
             # Neutralise the engine brand in stock connector names for display.
-            display_name = (c.get("name") or "").replace("OpenCTI", "Reference").strip()
+            display_name = clean_source_name(c.get("name"))
             out.append({
                 "name": display_name,
                 "type": c.get("connector_type"),

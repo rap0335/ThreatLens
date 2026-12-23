@@ -207,25 +207,30 @@ Acceptance:
 
 ## 7. Deployment and rollback
 
-- New service files: `/home/cti/threatlens-platform` (app + venv + `data/`),
-  systemd user unit `threatlens-platform.service` listening on `0.0.0.0:8080`
-  (reachable at `http://10.100.120.52:8080/`, the Fortinet-allowed web port).
-- Data engine host publish moved from `0.0.0.0:8080` to `127.0.0.1:8082`
-  (`OPENCTI_BIND=127.0.0.1`, `OPENCTI_PORT=8082`, `OPENCTI_HOST=127.0.0.1` in
-  `/home/cti/opencti/.env`; only the `opencti` container was recreated, no
-  volumes touched). Container-to-container URLs remain `http://opencti:8080`.
-  The legacy engine UI is no longer exposed on the network; reach it through
-  `ssh -N -L 8082:127.0.0.1:8082 cti` if ever required.
-- Host firewall: `8080` added to `HOST_PORTS` in
-  `/home/infosec/infosec-siem/deploy/scripts/harden-network.sh`, so host
-  TCP 8080 is filtered by `RAPICS-HOST` (trusted VLANs only) just like other
-  host services; `DOCKER-USER` continues to allow trusted VLANs on the listed
-  ports.
-- Rollback: stop `threatlens-platform.service`, restore the `.env` backup in
-  `/home/cti/opencti/` and run `docker compose up -d --no-deps opencti` to put
-  the engine back on 8080.
-- Backend reads `/home/cti/opencti/.env` only for `OPENCTI_ADMIN_TOKEN`; no
-  secret is echoed, logged, or sent to the browser.
+- ThreatLens Platform lives at `/home/cti/threatlens-platform` (app + venv +
+  `data/`), served by systemd user unit `threatlens-platform.service` on
+  `0.0.0.0:8095` (`OPENCTI_URL=http://127.0.0.1:8080`). Direct URL:
+  `http://10.100.120.52:8095/` (all firewall ports were opened by the user on
+  2026-12-23).
+- The OpenCTI engine was restored to public `0.0.0.0:8080`
+  (`OPENCTI_BIND=0.0.0.0`, `OPENCTI_PORT=8080`,
+  `OPENCTI_HOST=10.100.120.52` in `/home/cti/opencti/.env`) so the original
+  portal remains available at `http://10.100.120.52:8080/` while also serving
+  as the internal data engine for ThreatLens via `http://127.0.0.1:8080`.
+- Local MISP server: upstream `misp-docker` stack at `/home/cti/misp-docker`
+  under compose project `misp`. `misp-nginx` is published on VM loopback
+  `127.0.0.1:8083` only and attached to `opencti_default` so `connector-misp`
+  reaches `http://misp-nginx:8080`. MISP secrets live in chmod-600 `.env` files
+  (never committed or printed); connector keys (`MISP_URL`, `MISP_KEY`,
+  `MALWAREBAZAAR_AUTH_KEY`, ...) live in `/home/cti/opencti/.env`.
+- MalwareBazaar connector (`profile malwarebazaar`) is active and healthy;
+  MISP server connector runs under `profile misp-server`.
+- Rollback: stop `threatlens-platform.service` to hide the ThreatLens UI; the
+  OpenCTI portal on 8080 and legacy ThreatLens v1 on loopback 8081 remain
+  available. Do not run `docker compose down -v` on either stack (volumes hold
+  ingested data and MISP state).
+- Backend reads `/home/cti/opencti/.env` only for `OPENCTI_ADMIN_TOKEN` and
+  sanitizes upstream vendor/engine names before returning data to the browser.
 
 ## 8. Risks and mitigations
 
@@ -247,3 +252,54 @@ Acceptance:
 - Data sources are managed by our supervisor or documented adapter layer.
 - Local AI assistant is optional, private and audited.
 - OpenCTI can be decommissioned without breaking ingestion or analyst access.
+
+## 10. Progress log
+
+### 2026-12-23 - Full portal tab parity, map rework, MISP + MalwareBazaar
+
+- Ports: OpenCTI engine restored to public `0.0.0.0:8080`; ThreatLens moved to
+  `0.0.0.0:8095`; MISP nginx stays loopback-only on `127.0.0.1:8083`.
+- Backend (`backend/opencti.py`, `backend/app.py`):
+  - Entity tab catalog covering all captured portal groups: Analyses, Cases,
+    Events, Observations, Threats, Arsenal, Techniques, Entities, Locations,
+    plus Data -> Entities. Each tab is backed by its live entity type; unknown
+    types return a clean zero-state.
+  - Observable subtypes (`Observables`, `Artifacts`, ...) query
+    `stixCyberObservables`; core objects query `stixCoreObjects` with explicit
+    `entity_type` filters.
+  - New endpoints: `/api/catalog`, `/api/relationships`, `/api/data/import`,
+    `/api/data/processing`, `/api/data/sharing`, `/api/data/restriction`,
+    `/api/data/trash`, `/api/settings`, `/api/integrations`.
+  - `/api/sources` now lists only external-import connectors and derives the
+    pending list (and AI brief bullet) from live connector state, so MISP
+    Server / MalwareBazaar drop out of "pending" as soon as they are active.
+  - World Map country aggregation limit raised from 100 to 300 rows; upstream
+    `Filigran`/`OpenCTI` source names are neutralized to "Reference Datasets".
+- Frontend:
+  - Collapsible sidebar groups mirroring the portal: Workspace (Command
+    Center, Dashboards, Investigations, PIR), Analyses, Cases, Events,
+    Observations, Threats, Arsenal, Techniques, Entities, Locations, plus
+    Platform (Integrations, Data, Settings, Assistant).
+  - New pages: Investigations (analyst workspaces), PIR (auto-derived from live
+    telemetry), Integrations (integration catalog with clickable core tabs and
+    per-integration status), Data (Relationships, Import, Processing, Data
+    sharing, Restriction, Trash), Settings (Parameters, Security,
+    Customization, Taxonomies, Activity, File indexing). Vendor experience /
+    upsell tabs are intentionally omitted.
+  - Explorer shows the active group's tabs, handles zero-state tabs, and adds
+    related-indicator/observable shortcuts for reports.
+  - World Map reworked to yellow-to-red intensity ramp (`#fff59d` ->
+    `#b71c1c`), stronger borders and hover labels, zoom/pan, continuous legend,
+    and a clickable top-10 country ranking beside the map. Sectors, sources,
+    timeline and heatmap charts are now clickable drill-downs too.
+- Integrations: MalwareBazaar connector active (observables, artifacts,
+  indicators); MISP server deployed via `misp-docker` (`misp` project) and
+  wired to `connector-misp` through `opencti_default`.
+
+### Next steps
+
+- [ ] Finish MISP first-run component updates; start `misp-nginx`, create a
+      test event and verify end-to-end import through `connector-misp`.
+- [ ] Wire a local Ollama endpoint (`OLLAMA_URL`, `THREATLENS_AI_MODEL`) for
+      the local-only Assistant chat.
+- [ ] Authentication/login, saved filters, audit log.

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronRight, Loader2, Search, X } from 'lucide-react';
 import { api } from '../api';
 import type { EntityItem, EntityResponse } from '../api';
-import { EXPLORER_TABS, formatDate, navigate } from '../router';
+import { findEntityTab, formatDate, goExplorer, groupForTab, navigate } from '../router';
 
 interface Props {
   slug: string;
@@ -80,33 +80,56 @@ export default function Explorer({ slug }: Props) {
     }
   };
 
-  const activeTab = EXPLORER_TABS.find((t) => t.slug === slug);
-  const label = activeTab?.label || data?.type || slug;
+  const activeTab = findEntityTab(slug);
+  const activeGroup = groupForTab(slug);
+  const label = activeTab?.label || data?.label || data?.type || slug;
 
   return (
     <div className="page">
       <div className="page-title-row">
         <div>
-          <h1>Explorer</h1>
-          <p>Searchable, combined entity view across all connected sources</p>
+          <span className="eyebrow">{activeGroup?.name || 'Explorer'}</span>
+          <h1>{label}</h1>
+          <p>
+            {activeTab
+              ? `Live ${activeTab.type} records combined across all connected sources`
+              : 'Searchable, combined entity view across all connected sources'}
+          </p>
         </div>
         {data && <div className="result-total"><strong>{data.total.toLocaleString()}</strong> {label.toLowerCase()}</div>}
       </div>
 
-      <div className="tabs-row" role="tablist" aria-label="Entity type">
-        {EXPLORER_TABS.map((tab) => (
-          <button
-            key={tab.slug}
-            type="button"
-            role="tab"
-            aria-selected={tab.slug === slug}
-            className={`tab-btn${tab.slug === slug ? ' active' : ''}`}
-            onClick={() => navigate(`/explorer/${tab.slug}`)}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      {activeGroup ? (
+        <div className="tabs-row" role="tablist" aria-label={`${activeGroup.name} tabs`}>
+          {activeGroup.items.map((tab) => (
+            <button
+              key={tab.slug}
+              type="button"
+              role="tab"
+              aria-selected={tab.slug === slug}
+              className={`tab-btn${tab.slug === slug ? ' active' : ''}`}
+              onClick={() => navigate(`/explorer/${tab.slug}`)}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="tabs-row" role="tablist" aria-label="Entity type">
+          {['reports', 'indicators', 'observables', 'malware', 'intrusion-sets', 'attack-patterns'].map((s) => (
+            <button
+              key={s}
+              type="button"
+              role="tab"
+              aria-selected={s === slug}
+              className={`tab-btn${s === slug ? ' active' : ''}`}
+              onClick={() => navigate(`/explorer/${s}`)}
+            >
+              {findEntityTab(s)?.label || s}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="explorer-toolbar">
         <div className="search-box">
@@ -190,8 +213,19 @@ export default function Explorer({ slug }: Props) {
                     <div className="empty-state">
                       <Search size={22} />
                       <strong>No {label.toLowerCase()} found</strong>
-                      <span>{search ? `No results match “${search}”. Try a different search.` : 'This entity type has no ingested records yet.'}</span>
+                      <span>
+                        {search
+                          ? `No results match “${search}”. Try a different search.`
+                          : `No ${label.toLowerCase()} are present in the combined dataset yet. This tab stays live and will populate automatically as soon as a connected source ingests ${label.toLowerCase()}.`}
+                      </span>
                     </div>
+                  </td>
+                </tr>
+              )}
+              {loading && !items.length && (
+                <tr>
+                  <td colSpan={7}>
+                    <div className="empty-state"><Loader2 size={20} className="spin" /><span>Loading {label.toLowerCase()}…</span></div>
                   </td>
                 </tr>
               )}
@@ -227,21 +261,31 @@ export default function Explorer({ slug }: Props) {
                 <dt>Marking</dt><dd>{selected.marking.length ? selected.marking.join(', ') : '—'}</dd>
                 <dt>Labels</dt><dd>{selected.labels.length ? selected.labels.join(', ') : '—'}</dd>
                 {Object.entries(selected.meta).map(([k, v]) => {
-                  const label = META_LABELS[k] || k.replace(/_/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase());
+                  const metaLabel = META_LABELS[k] || k.replace(/_/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase());
                   const isDate = k === 'published' || k === 'valid_from';
                   const text = Array.isArray(v) ? v.join(', ') : String(v);
                   return (
                     <div key={k} style={{ display: 'contents' }}>
-                      <dt>{label}</dt>
+                      <dt>{metaLabel}</dt>
                       <dd className={isDate ? '' : 'mono'}>{isDate ? formatDate(text, true) : text}</dd>
                     </div>
                   );
                 })}
               </dl>
-              {selected.entity_type === 'Report' && selected.subtitle && (
+              {selected.subtitle && ['Report', 'Intrusion-Set', 'Malware', 'Attack-Pattern', 'Campaign', 'Tool'].includes(selected.entity_type) && (
                 <div className="report-preview">
                   <h4>Description preview</h4>
                   <p>{selected.subtitle}</p>
+                </div>
+              )}
+              {selected.entity_type === 'Report' && (
+                <div className="drawer-actions">
+                  <button className="btn" onClick={() => { setSelected(null); goExplorer('indicators', selected.title); }}>
+                    Related indicators <ChevronRight size={14} />
+                  </button>
+                  <button className="btn" onClick={() => { setSelected(null); goExplorer('observables', selected.title); }}>
+                    Related observables <ChevronRight size={14} />
+                  </button>
                 </div>
               )}
             </div>

@@ -5,7 +5,7 @@ import type { AiBrief, EntityResponse, OverviewData } from '../api';
 import EChart from '../components/EChart';
 import KpiCard from '../components/KpiCard';
 import ChartCard from '../components/ChartCard';
-import { areaOption, barOption, donutOption, heatmapOption, mapOption, roseOption } from '../charts';
+import { areaOption, barOption, donutOption, heatmapOption, mapColor, mapOption, roseOption } from '../charts';
 import { formatDate, formatNumber, goExplorer, navigate } from '../router';
 
 export default function Overview() {
@@ -92,6 +92,8 @@ export default function Overview() {
   };
 
   const maxSource = Math.max(1, ...data.sources.map((s) => s.value));
+  const maxCountry = Math.max(1, ...data.countries.map((c) => c.value));
+  const topCountries = data.countries.slice(0, 10);
 
   return (
     <div className="page">
@@ -149,27 +151,66 @@ export default function Overview() {
           <EChart option={chartOptions.victims} height={330} onClick={clickBar('victims')} />
         </ChartCard>
 
-        <ChartCard title="World Map · Targeted Countries" subtitle={`${data.countries.length} countries with targeting activity across all sources`} className="span-6">
-          <EChart option={chartOptions.countries} height={390} onClick={(p) => {
-            const name = (p as { data?: { displayName?: string } })?.data?.displayName;
-            if (name) goExplorer('reports', name);
+        <ChartCard title="World Map · Targeted Countries" subtitle={`${data.countries.length} countries with targeting activity · yellow → red intensity · click a country to drill down`} className="span-6 map-card">
+          <div className="map-layout">
+            <div className="map-canvas">
+              <EChart option={chartOptions.countries} height={392} onClick={(p) => {
+                const name = (p as { data?: { displayName?: string } })?.data?.displayName;
+                if (name) goExplorer('reports', name);
+              }} />
+            </div>
+            <div className="map-rank-wrap" aria-label="Top targeted countries">
+              <div className="map-rank-head">
+                <span>Top targeted countries</span>
+                <span className="map-rank-key"><em style={{ background: '#fff59d' }} /> low <em style={{ background: '#f4511e' }} /> med <em style={{ background: '#b71c1c' }} /> high</span>
+              </div>
+              <ol className="map-rank">
+                {topCountries.map((c, i) => (
+                  <li key={c.name}>
+                    <button
+                      type="button"
+                      className="map-rank-row"
+                      title={`${c.name}: ${c.value.toLocaleString()} targeted victims — open matching reports`}
+                      onClick={() => goExplorer('reports', c.name)}
+                    >
+                      <span className="map-rank-num">{i + 1}</span>
+                      <span className="map-rank-name">{c.name}</span>
+                      <span className="map-rank-bar">
+                        <span style={{ width: `${Math.max(5, (c.value / maxCountry) * 100)}%`, background: mapColor(c.value, maxCountry) }} />
+                      </span>
+                      <span className="map-rank-val">{c.value.toLocaleString()}</span>
+                    </button>
+                  </li>
+                ))}
+                {!topCountries.length && <li className="map-rank-empty">No country targeting data yet.</li>}
+              </ol>
+              <button className="link-btn map-rank-more" onClick={() => goExplorer('countries')}>
+                Browse all countries <ChevronRight size={13} />
+              </button>
+            </div>
+          </div>
+        </ChartCard>
+        <ChartCard title="Most Targeted Sectors" subtitle="Share of targeted victims by sector · click a slice to drill down" className="span-3">
+          <EChart option={chartOptions.sectors} height={390} onClick={(p) => {
+            const name = (p as { name?: string })?.name;
+            if (name && name !== 'Other') goExplorer('sectors', name);
           }} />
         </ChartCard>
-        <ChartCard title="Most Targeted Sectors" subtitle="Share of targeted victims by sector" className="span-3">
-          <EChart option={chartOptions.sectors} height={390} />
-        </ChartCard>
-        <ChartCard title="Reports by Source" subtitle="Source mix across integrated authors" className="span-3">
-          <EChart option={chartOptions.sources} height={390} />
+        <ChartCard title="Reports by Source" subtitle="Source mix across integrated authors · click a slice to open reports" className="span-3">
+          <EChart option={chartOptions.sources} height={390} onClick={(p) => {
+            const name = (p as { name?: string })?.name;
+            if (name && name !== 'Other') goExplorer('reports', name);
+          }} />
         </ChartCard>
 
         <ChartCard title="Most Active Malware" subtitle="Malware families used by threat actors · click a slice" className="span-4">
           <EChart option={chartOptions.malware} height={340} onClick={clickBar('malware')} />
         </ChartCard>
-        <ChartCard title="Report Activity Timeline" subtitle="Reports by original publication month · 12 most active months" className="span-4">
-          <EChart option={chartOptions.timeline} height={340} />
+        <ChartCard title="Report Activity Timeline" subtitle="Reports by original publication month · 12 most active months · click to open reports" className="span-4">
+          <EChart option={chartOptions.timeline} height={340} onClick={() => goExplorer('reports')} />
         </ChartCard>
-        <ChartCard title="Report Activity Heatmap" subtitle="Report publication volume by weekday and hour (UTC)" className="span-4">
-          <EChart option={chartOptions.heatmap} height={340} />
+        <ChartCard title="Report Activity Heatmap" subtitle="Report publication volume by weekday and hour (UTC) · click a cell to open reports" className="span-4">
+          <EChart option={chartOptions.heatmap} height={340} onClick={() => goExplorer('reports')} />
         </ChartCard>
       </div>
 

@@ -1,8 +1,26 @@
 import { useEffect, useState } from 'react';
 
+export {
+  ALL_ENTITY_TABS,
+  DATA_TABS,
+  ENTITY_GROUPS,
+  EXPLORER_TABS,
+  SETTINGS_TABS,
+  entitySlugForLabel,
+  findEntityTab,
+  groupForTab,
+} from './navigation';
+export type { DataTab, EntityGroup, EntityTab, SettingsTab } from './navigation';
+
 export function navigate(path: string): void {
   if (window.location.pathname + window.location.search === path) return;
   window.history.pushState({}, '', path);
+  window.dispatchEvent(new Event('tl-nav'));
+}
+
+export function replaceNavigate(path: string): void {
+  if (window.location.pathname + window.location.search === path) return;
+  window.history.replaceState({}, '', path);
   window.dispatchEvent(new Event('tl-nav'));
 }
 
@@ -24,15 +42,6 @@ export function goExplorer(slug: string, search?: string): void {
   const q = search ? `?search=${encodeURIComponent(search)}` : '';
   navigate(`/explorer/${slug}${q}`);
 }
-
-export const EXPLORER_TABS: { slug: string; label: string }[] = [
-  { slug: 'reports', label: 'Reports' },
-  { slug: 'indicators', label: 'Indicators' },
-  { slug: 'observables', label: 'Observables' },
-  { slug: 'malware', label: 'Malware' },
-  { slug: 'intrusion-sets', label: 'Intrusion Sets' },
-  { slug: 'attack-patterns', label: 'Attack Patterns' },
-];
 
 export function formatNumber(value: number): string {
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;

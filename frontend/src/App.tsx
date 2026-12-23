@@ -1,16 +1,19 @@
 import { useEffect, useState } from 'react';
 import {
+  BarChart3,
   Bot,
-  Bug,
-  Crosshair,
-  Database,
-  Eye,
-  FileText,
-  Fingerprint,
+  Boxes,
+  ChevronDown,
+  ChevronRight,
+  ClipboardList,
+  FolderKanban,
   LayoutDashboard,
   LayoutGrid,
-  Radar,
-  Users,
+  Plug,
+  SearchCheck,
+  Settings2,
+  ShieldAlert,
+  Target,
   Wifi,
   WifiOff,
 } from 'lucide-react';
@@ -20,15 +23,23 @@ import Explorer from './pages/Explorer';
 import Dashboards from './pages/Dashboards';
 import Sources from './pages/Sources';
 import Assistant from './pages/Assistant';
-import { EXPLORER_TABS, navigate, useLocation } from './router';
+import DataPage from './pages/DataPage';
+import SettingsPage from './pages/SettingsPage';
+import { InvestigationsPage, PirPage } from './pages/WorkspacePages';
+import { ENTITY_GROUPS, findEntityTab, navigate, useLocation } from './router';
 
-const EXPLORER_ICONS: Record<string, typeof FileText> = {
-  reports: FileText,
-  indicators: Fingerprint,
-  observables: Eye,
-  malware: Bug,
-  'intrusion-sets': Users,
-  'attack-patterns': Crosshair,
+const GROUP_ICONS: Record<string, typeof FolderKanban> = {
+  Analyses: BarChart3,
+  Cases: FolderKanban,
+  Events: ShieldAlert,
+  Observations: Target,
+  Threats: Target,
+  Arsenal: Boxes,
+  Techniques: Target,
+  Entities: Boxes,
+  Locations: Target,
+  Data: Boxes,
+  Settings: Settings2,
 };
 
 function BrandMark() {
@@ -48,10 +59,30 @@ function BrandMark() {
   );
 }
 
+const DATA_LINKS = [
+  { slug: 'entities', label: 'Entities', path: '/explorer/all-entities' },
+  { slug: 'relationships', label: 'Relationships', path: '/data/relationships' },
+  { slug: 'import', label: 'Import', path: '/data/import' },
+  { slug: 'processing', label: 'Processing', path: '/data/processing' },
+  { slug: 'sharing', label: 'Data sharing', path: '/data/sharing' },
+  { slug: 'restriction', label: 'Restriction', path: '/data/restriction' },
+  { slug: 'trash', label: 'Trash', path: '/data/trash' },
+];
+
+const SETTINGS_LINKS = [
+  { slug: 'parameters', label: 'Parameters', path: '/settings/parameters' },
+  { slug: 'security', label: 'Security', path: '/settings/security' },
+  { slug: 'customization', label: 'Customization', path: '/settings/customization' },
+  { slug: 'taxonomies', label: 'Taxonomies', path: '/settings/taxonomies' },
+  { slug: 'activity', label: 'Activity', path: '/settings/activity' },
+  { slug: 'file-indexing', label: 'File indexing', path: '/settings/file-indexing' },
+];
+
 export default function App() {
   const loc = useLocation();
   const path = loc.split('?')[0] || '/';
   const [online, setOnline] = useState<boolean | null>(null);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     let mounted = true;
@@ -63,15 +94,36 @@ export default function App() {
 
   const isActive = (prefix: string) => (prefix === '/' ? path === '/' || path === '' : path === prefix || path.startsWith(`${prefix}/`));
   const isDash = isActive('/dashboards');
-  const isSources = isActive('/sources');
+  const isSources = isActive('/sources') || isActive('/integrations');
   const isAssistant = isActive('/assistant');
-  const explorerSlug = path.startsWith('/explorer/') ? path.slice('/explorer/'.length).split('/')[0] : null;
+  const isPir = isActive('/pir');
+  const isInvestigations = isActive('/investigations');
+  const explorerSlug = path.startsWith('/explorer/') ? decodeURIComponent(path.slice('/explorer/'.length).split('/')[0]) : null;
+
+  // Auto-open the analytical group that owns the current explorer tab.
+  useEffect(() => {
+    if (!explorerSlug) return;
+    const group = ENTITY_GROUPS.find((g) => g.items.some((t) => t.slug === explorerSlug));
+    if (group) setOpenGroups((prev) => (prev[group.key] ? prev : { ...prev, [group.key]: true }));
+  }, [explorerSlug]);
+
+  // Keep the Data / Settings groups open while browsing their sub-routes.
+  useEffect(() => {
+    if (path.startsWith('/data/')) setOpenGroups((prev) => ({ ...prev, data: true }));
+    if (path.startsWith('/settings/')) setOpenGroups((prev) => ({ ...prev, settings: true }));
+  }, [path]);
+
+  const toggleGroup = (key: string) => setOpenGroups((prev) => ({ ...prev, [key]: !prev[key] }));
 
   let page;
   if (path === '/' || path === '') page = <Overview />;
   else if (path.startsWith('/explorer')) page = <Explorer key={explorerSlug || 'reports'} slug={explorerSlug || 'reports'} />;
   else if (path.startsWith('/dashboards')) page = <Dashboards />;
-  else if (path.startsWith('/sources')) page = <Sources />;
+  else if (path.startsWith('/investigations')) page = <InvestigationsPage />;
+  else if (path.startsWith('/pir')) page = <PirPage />;
+  else if (path.startsWith('/sources') || path.startsWith('/integrations')) page = <Sources />;
+  else if (path.startsWith('/data/')) page = <DataPage path={path} />;
+  else if (path.startsWith('/settings/')) page = <SettingsPage path={path} />;
   else if (path.startsWith('/assistant')) page = <Assistant />;
   else page = <Overview />;
 
@@ -94,27 +146,103 @@ export default function App() {
           <button className={`nav-item${isDash ? ' active' : ''}`} onClick={() => navigate('/dashboards')}>
             <LayoutGrid size={17} /> <span>Dashboards</span>
           </button>
-          <button className={`nav-item${isSources ? ' active' : ''}`} onClick={() => navigate('/sources')}>
-            <Database size={17} /> <span>Sources</span>
+          <button className={`nav-item${isInvestigations ? ' active' : ''}`} onClick={() => navigate('/investigations')}>
+            <ClipboardList size={17} /> <span>Investigations</span>
           </button>
+          <button className={`nav-item${isPir ? ' active' : ''}`} onClick={() => navigate('/pir')}>
+            <SearchCheck size={17} /> <span>PIR</span>
+          </button>
+
+          {ENTITY_GROUPS.filter((g) => ['Analyses', 'Cases', 'Events', 'Observations', 'Threats', 'Arsenal', 'Techniques', 'Entities', 'Locations'].includes(g.name)).map((group) => {
+            const Icon = GROUP_ICONS[group.name] || FolderKanban;
+            const open = !!openGroups[group.key];
+            return (
+              <div className="nav-group" key={group.key}>
+                <button
+                  className={`nav-item nav-group-head${open ? ' open' : ''}`}
+                  aria-expanded={open}
+                  onClick={() => toggleGroup(group.key)}
+                >
+                  <Icon size={17} /> <span>{group.name}</span>
+                  <span className="nav-group-count">{group.items.length}</span>
+                  {open ? <ChevronDown size={14} className="nav-caret" /> : <ChevronRight size={14} className="nav-caret" />}
+                </button>
+                {open && (
+                  <div className="nav-group-items" role="group" aria-label={group.name}>
+                    {group.items.map((tab) => (
+                      <button
+                        key={tab.slug}
+                        className={`nav-item sub${explorerSlug === tab.slug ? ' active' : ''}`}
+                        onClick={() => navigate(`/explorer/${tab.slug}`)}
+                      >
+                        <span className="nav-dot" /> <span>{tab.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+
+          <div className="nav-section">Platform</div>
+          <button className={`nav-item${isSources ? ' active' : ''}`} onClick={() => navigate('/integrations')}>
+            <Plug size={17} /> <span>Integrations</span>
+          </button>
+
+          <div className="nav-group">
+            <button
+              className={`nav-item nav-group-head${openGroups.data ? ' open' : ''}`}
+              aria-expanded={!!openGroups.data}
+              onClick={() => toggleGroup('data')}
+            >
+              <Boxes size={17} /> <span>Data</span>
+              <span className="nav-group-count">{DATA_LINKS.length}</span>
+              {openGroups.data ? <ChevronDown size={14} className="nav-caret" /> : <ChevronRight size={14} className="nav-caret" />}
+            </button>
+            {openGroups.data && (
+              <div className="nav-group-items" role="group" aria-label="Data">
+                {DATA_LINKS.map((item) => (
+                  <button
+                    key={item.slug}
+                    className={`nav-item sub${path === item.path ? ' active' : ''}`}
+                    onClick={() => navigate(item.path)}
+                  >
+                    <span className="nav-dot" /> <span>{item.label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="nav-group">
+            <button
+              className={`nav-item nav-group-head${openGroups.settings ? ' open' : ''}`}
+              aria-expanded={!!openGroups.settings}
+              onClick={() => toggleGroup('settings')}
+            >
+              <Settings2 size={17} /> <span>Settings</span>
+              <span className="nav-group-count">{SETTINGS_LINKS.length}</span>
+              {openGroups.settings ? <ChevronDown size={14} className="nav-caret" /> : <ChevronRight size={14} className="nav-caret" />}
+            </button>
+            {openGroups.settings && (
+              <div className="nav-group-items" role="group" aria-label="Settings">
+                {SETTINGS_LINKS.map((item) => (
+                  <button
+                    key={item.slug}
+                    className={`nav-item sub${path === item.path ? ' active' : ''}`}
+                    onClick={() => navigate(item.path)}
+                  >
+                    <span className="nav-dot" /> <span>{item.label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
           <button className={`nav-item${isAssistant ? ' active' : ''}`} onClick={() => navigate('/assistant')}>
             <Bot size={17} /> <span>Assistant</span>
             <span className="nav-badge">local</span>
           </button>
-
-          <div className="nav-section">Explorer</div>
-          {EXPLORER_TABS.map((tab) => {
-            const Icon = EXPLORER_ICONS[tab.slug] || FileText;
-            return (
-              <button
-                key={tab.slug}
-                className={`nav-item sub${explorerSlug === tab.slug ? ' active' : ''}`}
-                onClick={() => navigate(`/explorer/${tab.slug}`)}
-              >
-                <Icon size={16} /> <span>{tab.label}</span>
-              </button>
-            );
-          })}
         </nav>
 
         <div className="sidebar-footer">
@@ -125,7 +253,7 @@ export default function App() {
               <span>ThreatLens Control API</span>
             </div>
           </div>
-          <div className="sidebar-version">v0.1 · clean-room MVP</div>
+          <div className="sidebar-version">v0.2 · full portal tab parity</div>
         </div>
       </aside>
 

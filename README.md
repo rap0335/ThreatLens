@@ -2,8 +2,8 @@
 
 Clean-room CTI command platform. Own branding, own UI, own control plane and
 aggregation API. No third-party code, assets, logos, translations or themes are
-copied into this repository; during the transition the backend consumes only the
-public GraphQL API of the internal data engine.
+copied into this repository; the backend consumes only the public GraphQL API
+of the internal data engine.
 
 See `CLEANROOM_PLAN.md` for the full architecture, clean-room rules, replacement
 map and phase plan.
@@ -12,23 +12,23 @@ map and phase plan.
 
 | Path | Purpose |
 | --- | --- |
-| `backend/app.py` | FastAPI control API: overview aggregation, entity explorer, dashboards (SQLite), sources, local AI gateway, SPA hosting |
-| `backend/opencti.py` | Server-side data-engine adapter (GraphQL, caching, report scan, connector health). Token read from `OPENCTI_ENV_FILE` (default `/home/cti/opencti/.env`) and never sent to clients |
+| `backend/app.py` | FastAPI control API: overview aggregation, entity explorer, catalog, relationships, dashboards (SQLite), sources/integrations, data views, settings, local AI gateway, SPA hosting |
+| `backend/opencti.py` | Server-side data-engine adapter (GraphQL, caching, report scan, connector health, entity type catalog). Token read from `OPENCTI_ENV_FILE` (default `/home/cti/opencti/.env`) and never sent to clients |
 | `backend/requirements.txt` | Python runtime dependencies |
-| `frontend/` | React + Vite + TypeScript + ECharts SPA (`src/pages/*`, `src/components/*`, `src/charts.ts`, `src/world.ts`) |
+| `frontend/` | React + Vite + TypeScript + ECharts SPA (`src/pages/*`, `src/components/*`, `src/navigation.ts`, `src/charts.ts`, `src/world.ts`) |
 | `deploy/` | systemd user unit and helper scripts |
 
 ## How the data connection works
 
 ```
 Browser (ThreatLens SPA)
-   │  /api/*  (no secrets, no tokens)
-   ▼
-ThreatLens Control API  (FastAPI, port 8080)
-   │  server-side aggregation + 20-60s cache
-   │  Authorization header injected server-side from env file
-   ▼
-Internal data engine GraphQL (127.0.0.1:8082, loopback only during transition)
+   |  /api/*  (no secrets, no tokens)
+   v
+ThreatLens Control API  (FastAPI, 0.0.0.0:8095)
+   |  server-side aggregation + 20-60s cache
+   |  Authorization header injected server-side from env file
+   v
+Internal data engine GraphQL (127.0.0.1:8080 on the VM; OpenCTI engine UI/API)
 ```
 
 1. Every dashboard figure is a **provider** defined on the server
@@ -40,11 +40,57 @@ Internal data engine GraphQL (127.0.0.1:8082, loopback only during transition)
    keys only. The browser cannot define arbitrary queries or touch the engine
    directly.
 3. Each widget mounts the same live provider component and fetches
-   `/api/overview`, `/api/entities/{type}` or `/api/ai/brief`; figures, KPI
+   `/api/overview`, `/api/entities/{slug}` or `/api/ai/brief`; figures, KPI
    cards and list rows are clickable and drill into the Explorer.
 4. Credentials (`OPENCTI_ADMIN_TOKEN`, PRO key, MISP / abuse.ch keys) live only
    in the server-side `.env` (chmod 600, git-ignored). They are never returned by
-   any API route.
+   any API route. Upstream source metadata is sanitized so vendor/engine names
+   never surface in the UI.
+
+## Portal tab parity
+
+ThreatLens mirrors the analytical groups of the portal, with each tab backed by
+a live entity type in the data engine. Empty types render a live zero-state and
+populate automatically when a connector ingests data.
+
+| Group | Tabs |
+| --- | --- |
+| Workspace | Command Center, Dashboards, Investigations, PIR |
+| Analyses | Reports, Groupings, Malware analyses, Security coverages, Notes, External references |
+| Cases | Incident responses, Requests for information, Requests for takedown, Tasks, Feedbacks |
+| Events | Incidents, Sightings, Observed data |
+| Observations | Observables, Artifacts, Indicators, Infrastructures |
+| Threats | Threat actors (group), Threat actors (individual), Intrusion sets, Campaigns |
+| Arsenal | Malware, Channels, Tools, Vulnerabilities |
+| Techniques | Attack patterns, Narratives, Courses of action, Data components, Data sources |
+| Entities | Sectors, Events, Organizations, Security platforms, Systems, Individuals |
+| Locations | Regions, Countries, Administrative areas, Cities, Positions |
+| Integrations | Connector health, pending integrations and every integration's core tabs |
+| Data | Entities, Relationships, Import, Processing, Data sharing, Restriction, Trash |
+| Settings | Parameters, Security, Customization, Taxonomies, Activity, File indexing |
+
+Vendor/upsell surfaces (for example a vendor "experience" settings tab) are
+intentionally omitted. The Assistant is local-only and has no external calls.
+
+## Integrated sources
+
+| Integration | Connector | Core tabs fed |
+| --- | --- | --- |
+| Ransomware.live | `connector-ransomwarelive` | Reports, Intrusion sets, Targeted victims, World Map, Targeted Sectors |
+| MISP Server (local, `127.0.0.1:8083`) | `connector-misp` (profile `misp-server`) | Reports, Indicators, Observables, Threat actors, Malware |
+| MISP Feed - CIRCL OSINT | `connector-misp-feed-circl` | Reports, Indicators, Observables |
+| MalwareBazaar Recent Additions | `connector-malwarebazaar` (profile `malwarebazaar`) | Malware, Observables, Artifacts |
+| threat-intel.xyz Feed Catalog | `connector-threat-intel-xyz` | Reports, Indicators, Observables |
+| MITRE ATT&CK | `connector-mitre` | Intrusion sets, Malware, Tools, Attack patterns, Courses of action, Data sources, Data components, Campaigns |
+| Reference Datasets | `connector-opencti` (engine datasets) | Locations, Sectors, Organizations |
+
+## World Map
+
+The Command Center map uses a yellow-to-red targeting intensity ramp
+(`#fff59d` -> `#b71c1c`) with per-country borders, hover labels, zoom/pan,
+a continuous visual map, and a clickable top-10 country ranking beside the map.
+Clicking a country or a ranking row opens the reports Explorer filtered to that
+country. Backend country aggregation now collects up to 300 country rows.
 
 ## Run locally (development)
 
@@ -66,7 +112,7 @@ Environment variables:
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `OPENCTI_ENV_FILE` | `/home/cti/opencti/.env` | File containing `OPENCTI_ADMIN_TOKEN` |
-| `OPENCTI_URL` | `http://127.0.0.1:8082` | Data engine GraphQL endpoint (loopback only) |
+| `OPENCTI_URL` | `http://127.0.0.1:8080` | Data engine GraphQL endpoint |
 | `THREATLENS_DATA_DIR` | `<repo>/data` | SQLite dashboard store directory |
 | `OLLAMA_URL` | unset | When set, `/api/ai/chat` proxies to a local-only model |
 | `THREATLENS_AI_MODEL` | `qwen2.5:7b` | Local model name |
@@ -83,30 +129,33 @@ systemctl --user daemon-reload
 systemctl --user enable --now threatlens-platform.service
 ```
 
-The service listens on `0.0.0.0:8080` and serves both `/api/*` and the built SPA.
-Rollback is simply stopping the new unit; the data engine and the legacy v1
-service are untouched.
+The service listens on `0.0.0.0:8095` (`OPENCTI_URL=http://127.0.0.1:8080`) and
+serves both `/api/*` and the built SPA. Rollback is simply stopping the new
+unit; the data engine and the legacy v1 service are untouched.
 
-### Opening the UI from a workstation
+### Access map (2026-12-23)
 
-ThreatLens now uses **port 8080**, the port already allowed through the
-Fortinet firewall for the CTI VM. Open:
-
-```
-http://10.100.120.52:8080/
-```
+| Surface | URL | Notes |
+| --- | --- | --- |
+| ThreatLens Platform | `http://10.100.120.52:8095/` | Clean-room UI + Control API (all firewall ports opened by user) |
+| OpenCTI engine UI / GraphQL | `http://10.100.120.52:8080/` | Restored to public `0.0.0.0:8080`; also used as internal data engine |
+| Local MISP server | `http://127.0.0.1:8083/` on the VM | Compose project `misp`; loopback only; use `ssh -N -L 8083:127.0.0.1:8083 cti` and open `http://127.0.0.1:8083/` |
+| ThreatLens v1 fallback | `http://127.0.0.1:8081/` on the VM | Untouched legacy fallback |
 
 or run `deploy\open-threatlens.ps1` (Windows) / `deploy/open-threatlens.sh`
-(Linux/macOS) to launch it in the default browser.
+(Linux/macOS) to launch ThreatLens in the default browser.
 
-The internal data engine (transition phase only) was moved to loopback
-`127.0.0.1:8082`; its legacy UI is no longer exposed on the network. If an
-administrator needs to reach it, use an SSH local forward:
+### MISP server and connector
 
-```bash
-ssh -N -L 8082:127.0.0.1:8082 cti
-# then http://127.0.0.1:8082/
-```
+- Upstream `misp-docker` clone lives at `/home/cti/misp-docker` on the VM under
+  compose project `misp`; its `.env` is chmod 600, git-ignored and never printed.
+- `misp-nginx` is attached to the `opencti_default` network as well, so
+  `connector-misp` reaches it at `http://misp-nginx:8080`, while the host
+  publishes it on `127.0.0.1:8083` only.
+- Connector settings live in `/home/cti/opencti/.env` (`MISP_URL`, `MISP_KEY`,
+  `MISP_SSL_VERIFY=false`, `MISP_DURATION_PERIOD=PT5M`,
+  `MISP_IMPORT_FROM_DATE=P30D`); start it with
+  `docker compose --profile misp-server up -d connector-misp`.
 
 ## API summary
 
@@ -114,8 +163,16 @@ ssh -N -L 8082:127.0.0.1:8082 cti
 | --- | --- |
 | `GET /api/health` | Service + data engine status |
 | `GET /api/overview` | Combined KPIs, distributions, timeline, heatmap, report sources |
-| `GET /api/entities/{slug}` | Paginated, searchable entity list (`reports`, `indicators`, `malware`, `intrusion-sets`, `observables`, `attack-patterns`) |
-| `GET /api/sources` | Connector health, report authors, pending integrations |
+| `GET /api/catalog` | Grouped tabs with live counts for every entity type |
+| `GET /api/entities/{slug}` | Paginated, searchable entity list for every catalog tab (including `all-entities` and observable subtypes such as `artifacts`) |
+| `GET /api/relationships` | Paginated, searchable entity relationships |
+| `GET /api/sources` / `GET /api/integrations` | Connector health, report authors, pending integrations, integration catalog with core tabs |
+| `GET /api/data/import` | Ingestion channels, latest reports and observables |
+| `GET /api/data/processing` | Pipeline stages, active workers and live KPI cards |
+| `GET /api/data/sharing` | Report authors and sharing coverage per integration |
+| `GET /api/data/restriction` | Marking definitions and labels |
+| `GET /api/data/trash` | Soft-deleted object view |
+| `GET /api/settings` | Parameters, security, customization, taxonomies, activity, file indexing |
 | `GET /api/providers` | Provider catalog used by the dashboard builder |
 | `GET/POST /api/dashboards` | List / create dashboards |
 | `GET/PUT/DELETE /api/dashboards/{id}` | Read / update widgets / delete |

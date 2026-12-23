@@ -45,6 +45,52 @@ const CODE_TO_FEATURE: Record<string, string> = {
   NZ: 'New Zealand',
 };
 
+// Common alternate spellings mapped to the Natural Earth feature names shipped
+// with the bundled world-atlas dataset.
+const NAME_ALIASES: Record<string, string> = {
+  unitedstates: 'United States of America',
+  unitedstatesofamerica: 'United States of America',
+  usa: 'United States of America',
+  us: 'United States of America',
+  uk: 'United Kingdom',
+  greatbritain: 'United Kingdom',
+  russianfederation: 'Russia',
+  czechrepublic: 'Czechia',
+  ivorycoast: 'Côte d\'Ivoire',
+  cotedivoire: "Côte d'Ivoire",
+  drcongo: 'Dem. Rep. Congo',
+  democraticrepublicofthecongo: 'Dem. Rep. Congo',
+  democraticrepublicofcongo: 'Dem. Rep. Congo',
+  republicofthecongo: 'Congo',
+  republicofcongo: 'Congo',
+  southkorea: 'South Korea',
+  republicofkorea: 'South Korea',
+  northkorea: 'North Korea',
+  dprk: 'North Korea',
+  vietnam: 'Vietnam',
+  vietnamese: 'Vietnam',
+  laos: 'Laos',
+  iran: 'Iran',
+  islamicrepublicofiran: 'Iran',
+  syria: 'Syria',
+  syrianarabrepublic: 'Syria',
+  bolivia: 'Bolivia',
+  venezuela: 'Venezuela',
+  tanzania: 'Tanzania',
+  moldova: 'Moldova',
+  northmacedonia: 'North Macedonia',
+  macedonia: 'North Macedonia',
+  bosniaandherzegovina: 'Bosnia and Herz.',
+  dominicanrepublic: 'Dominican Rep.',
+  turkey: 'Turkey',
+  turkiye: 'Turkey',
+  unitedarabemirates: 'United Arab Emirates',
+  uae: 'United Arab Emirates',
+  saudiarabia: 'Saudi Arabia',
+  southafrica: 'South Africa',
+  newzealand: 'New Zealand',
+};
+
 export function getWorldFeatures(): WorldFeature[] {
   if (!cachedFeatures) {
     const topo = countries110m as unknown as { objects: { countries: unknown } };
@@ -74,6 +120,8 @@ export function matchCountryFeature(name: string, aliases: string[] = []): strin
   const candidates = [name, ...aliases].map((v) => normalized(v)).filter((v) => v.length >= 2);
   for (const c of candidates) {
     if (byNorm.has(c)) return byNorm.get(c)!;
+    const alias = NAME_ALIASES[c];
+    if (alias && byNorm.has(normalized(alias))) return byNorm.get(normalized(alias))!;
   }
   for (const c of candidates) {
     if (c.length < 4) continue;
