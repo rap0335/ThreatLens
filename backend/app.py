@@ -7,6 +7,9 @@ server-side GraphQL API during the transition phase.
 from __future__ import annotations
 
 import datetime as dt
+import base64
+import binascii
+import hmac
 import json
 import os
 import sqlite3
@@ -16,8 +19,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Query
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -31,13 +33,40 @@ DB_PATH = Path(os.environ.get("THREATLENS_DB_PATH", str(DATA_DIR / "platform.db"
 STATIC_DIR = APP_DIR / "frontend" / "dist"
 
 app = FastAPI(title="ThreatLens Platform API", version="0.2.0")
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+
+AUTH_USER = os.environ.get("THREATLENS_AUTH_USER", "admin")
+AUTH_PASSWORD_FILE = os.environ.get("THREATLENS_AUTH_PASSWORD_FILE", "")
+# Fail closed: a missing password must never silently expose CTI data.
+if not AUTH_PASSWORD_FILE:
+    raise RuntimeError("THREATLENS_AUTH_PASSWORD_FILE is required")
+AUTH_PASSWORD = Path(AUTH_PASSWORD_FILE).read_text(encoding="utf-8").strip()
+if len(AUTH_PASSWORD) < 24:
+    raise RuntimeError("ThreatLens authentication password must be at least 24 characters")
+
+
+@app.middleware("http")
+async def require_basic_auth(request: Request, call_next):
+    if request.url.path == "/api/health":
+        return await call_next(request)
+    authorization = request.headers.get("Authorization", "")
+    valid = False
+    if authorization.startswith("Basic "):
+        try:
+            decoded = base64.b64decode(authorization[6:], validate=True).decode("utf-8")
+            username, password = decoded.split(":", 1)
+            valid = hmac.compare_digest(username, AUTH_USER) and hmac.compare_digest(password, AUTH_PASSWORD)
+        except (ValueError, UnicodeError, binascii.Error):
+            pass
+    if not valid:
+        return JSONResponse(
+            {"detail": "Authentication required"},
+            status_code=401,
+            headers={"WWW-Authenticate": 'Basic realm="ThreatLens", charset="UTF-8"',
+                     "Cache-Control": "no-store"},
+        )
+    response = await call_next(request)
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 _client: OpenCTIClient | None = None
 _feed_metrics_cache: tuple[float, list[dict[str, Any]]] | None = None
@@ -245,6 +274,7 @@ def health() -> dict[str, Any]:
         "version": app.version,
         "time": now_iso(),
     }
+
 
 
 @app.get("/api/overview")

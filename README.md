@@ -21,10 +21,10 @@ map and phase plan.
 ## How the data connection works
 
 ```
-Browser (ThreatLens SPA)
-   |  /api/*  (no secrets, no tokens)
+Browser (ThreatLens SPA over HTTPS, HTTP Basic sign-in)
+   |  /api/*  (Basic credentials over TLS; no OpenCTI token)
    v
-ThreatLens Control API  (FastAPI, 0.0.0.0:8095)
+ ThreatLens Control API  (FastAPI HTTPS, 0.0.0.0:8095)
    |  server-side aggregation + 20-60s cache
    |  Authorization header injected server-side from env file
    v
@@ -122,6 +122,8 @@ Environment variables:
 | `OPENCTI_ENV_FILE` | `/home/cti/opencti/.env` | File containing `OPENCTI_ADMIN_TOKEN` |
 | `OPENCTI_URL` | `http://127.0.0.1:8080` | Data engine GraphQL endpoint |
 | `THREATLENS_DATA_DIR` | `<repo>/data` | SQLite dashboard store directory |
+| `THREATLENS_AUTH_PASSWORD_FILE` | required | Path to a private file containing a strong HTTP Basic password (minimum 24 characters) |
+| `THREATLENS_AUTH_USER` | `admin` | HTTP Basic account name |
 | `OLLAMA_URL` | unset | When set, `/api/ai/chat` proxies to a local-only model |
 | `THREATLENS_AI_MODEL` | `qwen2.5:7b` | Local model name |
 
@@ -137,15 +139,21 @@ systemctl --user daemon-reload
 systemctl --user enable --now threatlens-platform.service
 ```
 
-The service listens on `0.0.0.0:8095` (`OPENCTI_URL=http://127.0.0.1:8080`) and
-serves both `/api/*` and the built SPA. Rollback is simply stopping the new
-unit; the data engine and the legacy v1 service are untouched.
+The service listens on HTTPS `0.0.0.0:8095` (`OPENCTI_URL=http://127.0.0.1:8080`)
+and protects both the SPA and `/api/*` with an HTTP Basic sign-in. The health
+endpoint is intentionally exempt for monitoring. The VM stores its self-signed
+certificate and generated login password under `/home/cti/.config/threatlens/`
+(not in Git). The certificate has IP SANs for `10.100.120.52` and `127.0.0.1`.
+Browsers must explicitly trust this self-signed certificate; use a proper
+internal-CA certificate when available. To retrieve the password **on the VM**,
+run `sudo cat /home/cti/.config/threatlens/auth-password` in a private terminal.
+Do not send it in chat or commit it. The service unit contains the TLS paths.
 
 ### Access map (2026-12-23)
 
 | Surface | URL | Notes |
 | --- | --- | --- |
-| ThreatLens Platform | `http://10.100.120.52:8095/` | Clean-room UI + Control API (all firewall ports opened by user) |
+| ThreatLens Platform | `https://10.100.120.52:8095/` | Self-signed TLS + HTTP Basic authentication; browser trust warning until certificate is trusted |
 | OpenCTI engine UI / GraphQL | `http://10.100.120.52:8080/` | Restored to public `0.0.0.0:8080`; also used as internal data engine |
 | Local MISP server | `http://127.0.0.1:8083/` on the VM | Compose project `misp`; loopback only; use `ssh -N -L 8083:127.0.0.1:8083 cti` and open `http://127.0.0.1:8083/` |
 | ThreatLens v1 fallback | `http://127.0.0.1:8081/` on the VM | Untouched legacy fallback |

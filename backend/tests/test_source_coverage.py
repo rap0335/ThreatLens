@@ -6,7 +6,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-os.environ["THREATLENS_DATA_DIR"] = tempfile.mkdtemp(prefix="threatlens-audit-tests-")
+_temp_dir = Path(tempfile.mkdtemp(prefix="threatlens-audit-tests-"))
+os.environ["THREATLENS_DATA_DIR"] = str(_temp_dir)
+_password_file = _temp_dir / "password"
+_password_file.write_text("audit-only-password-not-for-deployment", encoding="utf-8")
+os.environ["THREATLENS_AUTH_PASSWORD_FILE"] = str(_password_file)
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app import _integration_rows  # noqa: E402

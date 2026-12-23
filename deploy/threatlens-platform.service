@@ -9,7 +9,9 @@ WorkingDirectory=/home/cti/threatlens-platform
 Environment=PYTHONUNBUFFERED=1
 Environment=OPENCTI_ENV_FILE=/home/cti/opencti/.env
 Environment=OPENCTI_URL=http://127.0.0.1:8080
-ExecStart=/home/cti/threatlens-platform/backend/.venv/bin/uvicorn app:app --app-dir backend --host 0.0.0.0 --port 8095
+Environment=THREATLENS_AUTH_USER=admin
+Environment=THREATLENS_AUTH_PASSWORD_FILE=/home/cti/.config/threatlens/auth-password
+ExecStart=/home/cti/threatlens-platform/backend/.venv/bin/uvicorn app:app --app-dir backend --host 0.0.0.0 --port 8095 --ssl-certfile /home/cti/.config/threatlens/server.crt --ssl-keyfile /home/cti/.config/threatlens/server.key
 Restart=always
 RestartSec=5
 

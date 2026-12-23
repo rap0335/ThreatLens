@@ -25,7 +25,8 @@ import type {
 } from '../api';
 import EChart from '../components/EChart';
 import KpiCard from '../components/KpiCard';
-import { areaOption, barOption, donutOption, heatmapOption, mapOption, roseOption } from '../charts';
+import ThreatMap from '../components/ThreatMap';
+import { areaOption, barOption, donutOption, heatmapOption, roseOption } from '../charts';
 import { formatDate, formatNumber, goExplorer } from '../router';
 
 function newId(): string {
@@ -102,7 +103,7 @@ function ProviderWidget({ provider, overview }: WidgetProps) {
     const height = provider.height || 340;
     if (key === 'threats') return <EChart option={barOption(overview.threats, '#f59e0b', 'target relationships')} height={height} onClick={(p) => { const n = (p as { name?: string }).name; if (n) goExplorer('intrusion-sets', n); }} />;
     if (key === 'victims') return <EChart option={barOption(overview.victims, '#8b5cf6', 'targeted victims')} height={height} onClick={(p) => { const n = (p as { name?: string }).name; if (n) goExplorer('reports', n); }} />;
-    if (key === 'countries') return <EChart option={mapOption(overview.countries)} height={height} onClick={(p) => { const n = (p as { data?: { displayName?: string } })?.data?.displayName; if (n) goExplorer('reports', n); }} />;
+    if (key === 'countries') return <ThreatMap countries={overview.countries} height={height} onCountryClick={(name) => goExplorer('countries', name)} />;
     if (key === 'sectors') return <EChart option={donutOption(overview.sectors, 'targeted victims', 7)} height={height} />;
     if (key === 'sources') return <EChart option={donutOption(overview.sources, 'reports', 6)} height={height} />;
     if (key === 'malware') return <EChart option={roseOption(overview.malware, 'relationships')} height={height} onClick={(p) => { const n = (p as { name?: string }).name; if (n) goExplorer('malware', n); }} />;

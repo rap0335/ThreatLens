@@ -5,7 +5,8 @@ import type { AiBrief, EntityResponse, OverviewData } from '../api';
 import EChart from '../components/EChart';
 import KpiCard from '../components/KpiCard';
 import ChartCard from '../components/ChartCard';
-import { areaOption, barOption, donutOption, heatmapOption, mapColor, mapOption, roseOption } from '../charts';
+import ThreatMap from '../components/ThreatMap';
+import { areaOption, barOption, donutOption, heatmapOption, mapColor, roseOption } from '../charts';
 import { formatDate, formatNumber, goExplorer, navigate } from '../router';
 
 export default function Overview() {
@@ -40,7 +41,6 @@ export default function Overview() {
     return {
       threats: barOption(data.threats, '#f59e0b', 'target relationships'),
       victims: barOption(data.victims, '#8b5cf6', 'targeted victims'),
-      countries: mapOption(data.countries),
       sectors: donutOption(data.sectors, 'targeted victims', 7),
       sources: donutOption(data.sources, 'reports', 6),
       malware: roseOption(data.malware, 'relationships'),
@@ -206,10 +206,7 @@ export default function Overview() {
         <ChartCard title="World Threat Map · Targeted Countries" subtitle={`${data.countries.length} countries across the unified data layer · graduated intensity map · click a country to open its location record`} className="span-12 map-card">
           <div className="map-layout">
             <div className="map-canvas">
-              <EChart option={chartOptions.countries} height={392} onClick={(p) => {
-                const name = (p as { data?: { displayName?: string } })?.data?.displayName;
-                if (name) goExplorer('countries', name);
-              }} />
+              <ThreatMap countries={data.countries} height={440} onCountryClick={(name) => goExplorer('countries', name)} />
             </div>
             <div className="map-rank-wrap" aria-label="Top targeted countries">
               <div className="map-rank-head">
