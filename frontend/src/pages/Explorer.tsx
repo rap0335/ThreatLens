@@ -1,0 +1,238 @@
+import { useEffect, useRef, useState } from 'react';
+import { ChevronRight, Loader2, Search, X } from 'lucide-react';
+import { api } from '../api';
+import type { EntityItem, EntityResponse } from '../api';
+import { EXPLORER_TABS, formatDate, navigate } from '../router';
+
+interface Props {
+  slug: string;
+}
+
+function currentSearch(): string {
+  return new URLSearchParams(window.location.search).get('search') || '';
+}
+
+export default function Explorer({ slug }: Props) {
+  const [search, setSearch] = useState(currentSearch());
+  const [data, setData] = useState<EntityResponse | null>(null);
+  const [items, setItems] = useState<EntityItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<EntityItem | null>(null);
+  const requestSeq = useRef(0);
+
+  useEffect(() => {
+    setSearch(currentSearch());
+    setSelected(null);
+  }, [slug]);
+
+  const load = async (query: string) => {
+    const seq = ++requestSeq.current;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await api.entities(slug, { search: query, limit: 40 });
+      if (seq !== requestSeq.current) return;
+      setData(res);
+      setItems(res.items);
+    } catch (err) {
+      if (seq !== requestSeq.current) return;
+      setError(err instanceof Error ? err.message : 'Failed to load entities');
+    } finally {
+      if (seq === requestSeq.current) setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const q = search.trim();
+      const url = `/explorer/${slug}${q ? `?search=${encodeURIComponent(q)}` : ''}`;
+      if (window.location.pathname + window.location.search !== url) {
+        window.history.replaceState({}, '', url);
+      }
+      void load(q);
+    }, 280);
+    return () => window.clearTimeout(timer);
+  }, [slug, search]);
+
+  const loadMore = async () => {
+    if (!data?.next_cursor || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const res = await api.entities(slug, { search: search.trim(), limit: 40, after: data.next_cursor });
+      setItems((prev) => [...prev, ...res.items]);
+      setData({ ...res, items: [...items, ...res.items] });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load more');
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  const activeTab = EXPLORER_TABS.find((t) => t.slug === slug);
+  const label = activeTab?.label || data?.type || slug;
+
+  return (
+    <div className="page">
+      <div className="page-title-row">
+        <div>
+          <h1>Explorer</h1>
+          <p>Searchable, combined entity view across all connected sources</p>
+        </div>
+        {data && <div className="result-total"><strong>{data.total.toLocaleString()}</strong> {label.toLowerCase()}</div>}
+      </div>
+
+      <div className="tabs-row" role="tablist" aria-label="Entity type">
+        {EXPLORER_TABS.map((tab) => (
+          <button
+            key={tab.slug}
+            type="button"
+            role="tab"
+            aria-selected={tab.slug === slug}
+            className={`tab-btn${tab.slug === slug ? ' active' : ''}`}
+            onClick={() => navigate(`/explorer/${tab.slug}`)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="explorer-toolbar">
+        <div className="search-box">
+          <Search size={16} />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={`Search ${label.toLowerCase()}…`}
+            aria-label={`Search ${label}`}
+          />
+          {search && (
+            <button className="icon-btn" onClick={() => setSearch('')} aria-label="Clear search">
+              <X size={14} />
+            </button>
+          )}
+        </div>
+        <div className="toolbar-note">
+          {loading ? <><Loader2 size={14} className="spin" /> Loading…</> : <>Showing {items.length.toLocaleString()} of {data?.total.toLocaleString() ?? 0}</>}
+        </div>
+      </div>
+
+      {error && (
+        <div className="error-banner">
+          <div><strong>Unable to load {label}</strong><p>{error}</p></div>
+          <button className="btn" onClick={() => void load(search.trim())}>Retry</button>
+        </div>
+      )}
+
+      <div className="panel table-panel">
+        <div className="panel-body no-pad">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>{label}</th>
+                <th>Source</th>
+                <th>Original date</th>
+                <th>Ingested</th>
+                <th>Marking</th>
+                <th>Labels</th>
+                <th aria-label="Open" />
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((item) => (
+                <tr key={item.id} className="clickable-row" onClick={() => setSelected(item)}>
+                  <td>
+                    <div className="cell-title">{item.title}</div>
+                    {item.subtitle && <div className="cell-sub">{item.subtitle.slice(0, 150)}</div>}
+                    <div className="cell-meta-row">
+                      {item.meta.pattern_type ? <span className="meta-chip">{String(item.meta.pattern_type)}</span> : null}
+                      {item.meta.x_opencti_score !== undefined && (
+                        <span className="meta-chip">Score {String(item.meta.x_opencti_score)}</span>
+                      )}
+                      {item.meta.x_mitre_id ? <span className="meta-chip">{String(item.meta.x_mitre_id)}</span> : null}
+                      {Array.isArray(item.meta.report_types) && (item.meta.report_types as string[]).slice(0, 2).map((rt) => (
+                        <span className="meta-chip" key={rt}>{rt}</span>
+                      ))}
+                    </div>
+                  </td>
+                  <td><span className="source-tag">{item.source}</span></td>
+                  <td className="nowrap">{formatDate(item.created)}</td>
+                  <td className="nowrap muted">{formatDate(item.ingested_at)}</td>
+                  <td>
+                    <div className="chip-wrap">
+                      {item.marking.slice(0, 2).map((m) => <span className={`tlp-chip tlp-${m.replace('TLP:', '').toLowerCase()}`} key={m}>{m}</span>)}
+                    </div>
+                  </td>
+                  <td>
+                    <div className="chip-wrap">
+                      {item.labels.slice(0, 2).map((l) => <span className="label-chip" key={l}>{l}</span>)}
+                      {item.labels.length > 2 && <span className="more-chip">+{item.labels.length - 2}</span>}
+                      {!item.labels.length && <span className="muted">—</span>}
+                    </div>
+                  </td>
+                  <td><ChevronRight size={16} className="row-chevron" /></td>
+                </tr>
+              ))}
+              {!items.length && !loading && (
+                <tr>
+                  <td colSpan={7}>
+                    <div className="empty-state">
+                      <Search size={22} />
+                      <strong>No {label.toLowerCase()} found</strong>
+                      <span>{search ? `No results match “${search}”. Try a different search.` : 'This entity type has no ingested records yet.'}</span>
+                    </div>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        {data?.has_next && (
+          <div className="load-more-row">
+            <button className="btn" onClick={() => void loadMore()} disabled={loadingMore}>
+              {loadingMore ? <Loader2 size={14} className="spin" /> : null} Load more
+            </button>
+          </div>
+        )}
+      </div>
+
+      {selected && (
+        <div className="drawer-backdrop" onClick={() => setSelected(null)}>
+          <aside className="drawer" onClick={(e) => e.stopPropagation()} aria-label="Entity details">
+            <header className="drawer-head">
+              <div>
+                <span className="eyebrow">{selected.entity_type}</span>
+                <h2>{selected.title}</h2>
+              </div>
+              <button className="icon-btn" onClick={() => setSelected(null)} aria-label="Close details"><X size={18} /></button>
+            </header>
+            <div className="drawer-body">
+              {selected.subtitle && <p className="drawer-desc">{selected.subtitle}</p>}
+              <dl className="detail-grid">
+                <dt>Source</dt><dd><span className="source-tag">{selected.source}</span></dd>
+                <dt>Original date</dt><dd>{formatDate(selected.created, true)}</dd>
+                <dt>Ingested</dt><dd>{formatDate(selected.ingested_at, true)}</dd>
+                <dt>Entity ID</dt><dd className="mono">{selected.id}</dd>
+                <dt>Marking</dt><dd>{selected.marking.length ? selected.marking.join(', ') : '—'}</dd>
+                <dt>Labels</dt><dd>{selected.labels.length ? selected.labels.join(', ') : '—'}</dd>
+                {Object.entries(selected.meta).map(([k, v]) => (
+                  <div key={k} style={{ display: 'contents' }}>
+                    <dt>{k.replace(/_/g, ' ')}</dt>
+                    <dd className="mono">{Array.isArray(v) ? v.join(', ') : String(v)}</dd>
+                  </div>
+                ))}
+              </dl>
+              {selected.entity_type === 'Report' && selected.subtitle && (
+                <div className="report-preview">
+                  <h4>Description preview</h4>
+                  <p>{selected.subtitle}</p>
+                </div>
+              )}
+            </div>
+          </aside>
+        </div>
+      )}
+    </div>
+  );
+}

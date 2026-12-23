@@ -1,0 +1,240 @@
+import { useEffect, useMemo, useState } from 'react';
+import { ChevronRight, Database, RefreshCw, Sparkles } from 'lucide-react';
+import { api } from '../api';
+import type { AiBrief, EntityResponse, OverviewData } from '../api';
+import EChart from '../components/EChart';
+import KpiCard from '../components/KpiCard';
+import ChartCard from '../components/ChartCard';
+import { areaOption, barOption, donutOption, heatmapOption, mapOption, roseOption } from '../charts';
+import { formatDate, formatNumber, goExplorer, navigate } from '../router';
+
+export default function Overview() {
+  const [data, setData] = useState<OverviewData | null>(null);
+  const [latest, setLatest] = useState<EntityResponse | null>(null);
+  const [brief, setBrief] = useState<AiBrief | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const load = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [overview, reports] = await Promise.all([
+        api.overview(),
+        api.entities('reports', { limit: 8 }),
+      ]);
+      setData(overview);
+      setLatest(reports);
+      api.aiBrief().then(setBrief).catch(() => undefined);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load overview');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { void load(); }, []);
+
+  const chartOptions = useMemo(() => {
+    if (!data) return null;
+    return {
+      threats: barOption(data.threats, '#f59e0b', 'target relationships'),
+      victims: barOption(data.victims, '#8b5cf6', 'targeted victims'),
+      countries: mapOption(data.countries),
+      sectors: donutOption(data.sectors, 'targeted victims', 7),
+      sources: donutOption(data.sources, 'reports', 6),
+      malware: roseOption(data.malware, 'relationships'),
+      timeline: areaOption(data.timeline),
+      heatmap: heatmapOption(data.heatmap, data.heatmap_start, data.heatmap_end),
+    };
+  }, [data]);
+
+  if (loading && !data) {
+    return (
+      <div className="page">
+        <div className="page-title-row">
+          <div>
+            <h1>Command Center</h1>
+            <p>Combined multi-source threat intelligence overview</p>
+          </div>
+        </div>
+        <div className="loading-grid">
+          {Array.from({ length: 6 }).map((_, i) => <div className="skeleton kpi-skeleton" key={i} />)}
+        </div>
+        <div className="loading-panels">
+          <div className="skeleton panel-skeleton" />
+          <div className="skeleton panel-skeleton" />
+        </div>
+      </div>
+    );
+  }
+
+  if (error || !data || !chartOptions) {
+    return (
+      <div className="page">
+        <div className="error-banner">
+          <div>
+            <strong>Unable to load combined data</strong>
+            <p>{error || 'Unknown error'}</p>
+          </div>
+          <button className="btn" onClick={() => void load()}>Retry</button>
+        </div>
+      </div>
+    );
+  }
+
+  const clickBar = (kind: 'threats' | 'victims' | 'malware') => (params: unknown) => {
+    const p = params as { name?: string };
+    if (!p?.name) return;
+    if (kind === 'threats') goExplorer('intrusion-sets', p.name);
+    else if (kind === 'malware') goExplorer('malware', p.name);
+    else goExplorer('reports', p.name);
+  };
+
+  const maxSource = Math.max(1, ...data.sources.map((s) => s.value));
+
+  return (
+    <div className="page">
+      <div className="page-title-row">
+        <div>
+          <h1>Command Center</h1>
+          <p>Combined multi-source threat intelligence overview · every figure is clickable</p>
+        </div>
+        <div className="title-actions">
+          <span className="updated-at">Updated {formatDate(data.generated_at, true)}</span>
+          <button className="btn" onClick={() => void load()} disabled={loading}>
+            <RefreshCw size={14} className={loading ? 'spin' : ''} /> Refresh
+          </button>
+        </div>
+      </div>
+
+      <div className="kpi-grid">
+        {data.kpis.map((kpi) => (
+          <KpiCard key={kpi.key} kpi={kpi} onClick={() => goExplorer(kpi.slug)} />
+        ))}
+      </div>
+
+      <div className="source-strip panel">
+        <div className="source-strip-head">
+          <span className="source-strip-title"><Database size={15} /> Connected data sources</span>
+          <button className="link-btn" onClick={() => navigate('/sources')}>Manage sources <ChevronRight size={13} /></button>
+        </div>
+        <div className="source-strip-body">
+          {data.sources.slice(0, 4).map((s) => (
+            <div className="source-chip" key={s.name}>
+              <span className="source-dot" />
+              <span className="source-name">{s.name}</span>
+              <span className="source-count">{formatNumber(s.value)}</span>
+            </div>
+          ))}
+          {data.sources.length > 4 && <span className="source-more">+{data.sources.length - 4} more</span>}
+          <div className="source-strip-bars">
+            {data.sources.slice(0, 3).map((s, i) => (
+              <span
+                key={s.name}
+                className={`mini-source-bar c${i}`}
+                style={{ width: `${Math.max(6, (s.value / maxSource) * 100)}%` }}
+                title={`${s.name}: ${s.value.toLocaleString()} reports`}
+              />
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="chart-grid">
+        <ChartCard title="Most Active Threats" subtitle="Threat actors, intrusion sets and campaigns by target relationships · click a bar to drill down" className="span-6">
+          <EChart option={chartOptions.threats} height={330} onClick={clickBar('threats')} />
+        </ChartCard>
+        <ChartCard title="Most Targeted Victims" subtitle="Sectors, countries and victim identities targeted · click a bar to inspect matching reports" className="span-6">
+          <EChart option={chartOptions.victims} height={330} onClick={clickBar('victims')} />
+        </ChartCard>
+
+        <ChartCard title="World Map · Targeted Countries" subtitle={`${data.countries.length} countries with targeting activity across all sources`} className="span-6">
+          <EChart option={chartOptions.countries} height={390} onClick={(p) => {
+            const name = (p as { data?: { displayName?: string } })?.data?.displayName;
+            if (name) goExplorer('reports', name);
+          }} />
+        </ChartCard>
+        <ChartCard title="Most Targeted Sectors" subtitle="Share of targeted victims by sector" className="span-3">
+          <EChart option={chartOptions.sectors} height={390} />
+        </ChartCard>
+        <ChartCard title="Reports by Source" subtitle="Source mix across integrated authors" className="span-3">
+          <EChart option={chartOptions.sources} height={390} />
+        </ChartCard>
+
+        <ChartCard title="Most Active Malware" subtitle="Malware families used by threat actors · click a slice" className="span-4">
+          <EChart option={chartOptions.malware} height={340} onClick={clickBar('malware')} />
+        </ChartCard>
+        <ChartCard title="Report Activity Timeline" subtitle="Reports by original creation month (last 12 months)" className="span-4">
+          <EChart option={chartOptions.timeline} height={340} />
+        </ChartCard>
+        <ChartCard title="Report Activity Heatmap" subtitle="Daily report volume by original date" className="span-4">
+          <EChart option={chartOptions.heatmap} height={340} />
+        </ChartCard>
+      </div>
+
+      <div className="two-col">
+        <section className="panel">
+          <header className="panel-head">
+            <div>
+              <h3>Latest Multi-Source Reports</h3>
+              <p>Newest reports ingested across all connected sources</p>
+            </div>
+            <button className="link-btn" onClick={() => goExplorer('reports')}>View all reports <ChevronRight size={13} /></button>
+          </header>
+          <div className="panel-body no-pad">
+            <table className="data-table compact">
+              <thead>
+                <tr>
+                  <th>Report</th>
+                  <th>Source</th>
+                  <th>Original date</th>
+                  <th>Ingested</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(latest?.items || []).map((item) => (
+                  <tr key={item.id} className="clickable-row" onClick={() => goExplorer('reports', item.title)}>
+                    <td>
+                      <div className="cell-title">{item.title}</div>
+                      {item.subtitle && <div className="cell-sub">{item.subtitle.slice(0, 110)}</div>}
+                    </td>
+                    <td><span className="source-tag">{item.source}</span></td>
+                    <td className="nowrap">{formatDate(item.created)}</td>
+                    <td className="nowrap muted">{formatDate(item.ingested_at)}</td>
+                  </tr>
+                ))}
+                {!latest?.items.length && (
+                  <tr><td colSpan={4} className="empty-cell">No reports ingested yet.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section className="panel ai-brief-panel">
+          <header className="panel-head">
+            <div>
+              <h3><Sparkles size={16} /> Local Data Brief</h3>
+              <p>Offline, deterministic summary · no external AI calls</p>
+            </div>
+            <button className="link-btn" onClick={() => navigate('/assistant')}>Open Assistant <ChevronRight size={13} /></button>
+          </header>
+          <div className="panel-body">
+            {brief ? (
+              <>
+                <p className="brief-lead">{brief.paragraphs[0]}</p>
+                <p className="brief-secondary">{brief.paragraphs[1]}</p>
+                <ul className="brief-list">
+                  {brief.bullets.slice(0, 4).map((b, i) => <li key={i}>{b}</li>)}
+                </ul>
+              </>
+            ) : (
+              <div className="muted">Generating local brief…</div>
+            )}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
