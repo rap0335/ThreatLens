@@ -153,6 +153,19 @@ h1, h2, h3, h4, p { margin: 0; }
 .mini-source-bar.c0 { background: #2563eb; }
 .mini-source-bar.c1 { background: #8b5cf6; }
 .mini-source-bar.c2 { background: #06b6d4; }
+.coverage-panel { padding: 14px 16px 16px; }
+.coverage-panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 11px; }
+.coverage-panel-head p { color: var(--text-muted); font-size: 11.5px; margin-top: 3px; }
+.coverage-panel-head > strong { color: #334155; font-size: 12px; white-space: nowrap; }
+.coverage-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 9px; }
+.coverage-card { border: 1px solid #e2e8f0; background: #fbfdff; border-radius: 9px; padding: 9px 10px; min-width: 0; text-align: left; display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: center; gap: 4px 6px; transition: .14s; }
+.coverage-card:hover { border-color: #93c5fd; background: #f8fbff; box-shadow: var(--shadow-sm); }
+.coverage-card > .source-dot { grid-row: span 2; align-self: start; margin-top: 4px; }
+.coverage-card-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #334155; font-size: 11px; font-weight: 700; }
+.coverage-card > strong { font-size: 15px; color: #0f172a; font-variant-numeric: tabular-nums; }
+.coverage-card-unit { grid-column: 2 / 4; color: #64748b; font-size: 9.5px; }
+.coverage-object-list { grid-column: 2 / 4; display: flex; flex-wrap: wrap; gap: 3px 7px; margin-top: 3px; color: #64748b; font-size: 9.5px; line-height: 1.35; }
+.coverage-object-list span::before { content: '•'; color: #94a3b8; margin-right: 3px; }
 
 .chart-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; }
 .span-3 { grid-column: span 3; }
@@ -406,6 +419,7 @@ h1, h2, h3, h4, p { margin: 0; }
   .map-rank-wrap { border-left: 0; border-top: 1px solid #eef2f7; }
   .map-rank { display: grid; grid-template-columns: 1fr 1fr; }
   .integration-grid { grid-template-columns: 1fr; }
+  .coverage-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
   .app-shell { flex-direction: column; }
@@ -421,5 +435,6 @@ h1, h2, h3, h4, p { margin: 0; }
   .main-content { padding: 16px 12px 30px; }
   .page-title-row h1 { font-size: 22px; }
   .provider-grid { grid-template-columns: 1fr; }
+  .coverage-grid { grid-template-columns: 1fr; }
   .detail-grid { grid-template-columns: 100px 1fr; }
 }

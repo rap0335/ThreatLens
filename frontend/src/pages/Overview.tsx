@@ -95,6 +95,8 @@ export default function Overview() {
   const maxSource = Math.max(1, ...sourceCoverage.map((s) => s.value));
   const maxCountry = Math.max(1, ...data.countries.map((c) => c.value));
   const topCountries = data.countries.slice(0, 10);
+  const totalCoverageRecords = sourceCoverage.reduce((sum, item) => sum + (item.total_records ?? item.value), 0);
+  const formatObjectType = (key: string) => key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
   return (
     <div className="page">
@@ -142,6 +144,38 @@ export default function Overview() {
           </div>
         </div>
       </div>
+
+      <section className="coverage-panel panel" aria-label="Source object statistics">
+        <div className="coverage-panel-head">
+          <div>
+            <span className="source-strip-title"><Database size={15} /> Source object statistics</span>
+            <p>Live records by source and object type · feed entries are shown separately until imported</p>
+          </div>
+          <strong>{formatNumber(totalCoverageRecords)} total tracked records</strong>
+        </div>
+        <div className="coverage-grid">
+          {sourceCoverage.map((source) => (
+            <button
+              key={source.name}
+              type="button"
+              className="coverage-card"
+              onClick={() => navigate('/sources')}
+              title={`Open ${source.name} integration details`}
+            >
+              <span className={`source-dot ${source.active ? 'live' : 'idle'}`} />
+              <span className="coverage-card-name">{source.name}</span>
+              <strong>{formatNumber(source.total_records ?? source.value)}</strong>
+              <span className="coverage-card-unit">{source.unit}</span>
+              <span className="coverage-object-list">
+                {Object.entries(source.object_totals || {}).filter(([, value]) => value > 0).slice(0, 4).map(([key, value]) => (
+                  <span key={key}>{formatNumber(value)} {formatObjectType(key)}</span>
+                ))}
+                {!Object.values(source.object_totals || {}).some((value) => value > 0) && <span>No imported objects</span>}
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
 
       <div className="chart-grid">
         <ChartCard title="Most Active Threats" subtitle="Threat actors, intrusion sets and campaigns by target relationships · click a bar to drill down" className="span-6">

@@ -69,29 +69,41 @@ def _public_feed_metrics() -> list[dict[str, Any]]:
     try:
         text = fetch("https://raw.githubusercontent.com/openphish/public_feed/refs/heads/main/feed.txt")
         n = sum(1 for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#"))
-        results.append({"name": "OpenPhish Public Feed", "total_records": n,
+        results.append({"name": "OpenPhish Public Feed", "value": n, "unit": "feed entries",
+                        "active": False, "status": "not_configured", "last_seen_at": None,
+                        "total_records": n,
                         "object_totals": {"feed_entries": n}})
     except Exception:
-        results.append({"name": "OpenPhish Public Feed", "total_records": 0,
+        results.append({"name": "OpenPhish Public Feed", "value": 0, "unit": "feed entries",
+                        "active": False, "status": "not_configured", "last_seen_at": None,
+                        "total_records": 0,
                         "object_totals": {"feed_entries": 0}})
     try:
         text = fetch("https://sslbl.abuse.ch/blacklist/sslblacklist.csv")
         n = sum(1 for line in text.splitlines()
                 if line.strip() and not line.lstrip().startswith("#")
                 and len(line.split(",")) >= 2)
-        results.append({"name": "abuse.ch SSL Blacklist", "total_records": n,
+        results.append({"name": "abuse.ch SSL Blacklist", "value": n, "unit": "certificate entries",
+                        "active": False, "status": "not_configured", "last_seen_at": None,
+                        "total_records": n,
                         "object_totals": {"certificates": n}})
     except Exception:
-        results.append({"name": "abuse.ch SSL Blacklist", "total_records": 0,
+        results.append({"name": "abuse.ch SSL Blacklist", "value": 0, "unit": "certificate entries",
+                        "active": False, "status": "not_configured", "last_seen_at": None,
+                        "total_records": 0,
                         "object_totals": {"certificates": 0}})
     try:
         text = fetch("https://raw.githubusercontent.com/MISP/MISP/2.5/app/files/feed-metadata/defaults.json")
         payload = json.loads(text)
         n = len(payload) if isinstance(payload, list) else 0
-        results.append({"name": "MISP Feed Metadata", "total_records": n,
+        results.append({"name": "MISP Feed Metadata", "value": n, "unit": "feed metadata records",
+                        "active": False, "status": "not_configured", "last_seen_at": None,
+                        "total_records": n,
                         "object_totals": {"feed_metadata": n}})
     except Exception:
-        results.append({"name": "MISP Feed Metadata", "total_records": 0,
+        results.append({"name": "MISP Feed Metadata", "value": 0, "unit": "feed metadata records",
+                        "active": False, "status": "not_configured", "last_seen_at": None,
+                        "total_records": 0,
                         "object_totals": {"feed_metadata": 0}})
     _feed_metrics_cache = (time.time(), results)
     return results
@@ -238,7 +250,12 @@ def health() -> dict[str, Any]:
 @app.get("/api/overview")
 def overview() -> dict[str, Any]:
     try:
-        return oc().overview()
+        data = dict(oc().overview())
+        # Keep the Command Center in sync with the Integrations page. These
+        # public feed counts are deliberately marked as feed entries rather
+        # than pretending they are already imported OpenCTI objects.
+        data["source_coverage"] = list(data.get("source_coverage") or []) + _public_feed_metrics()
+        return data
     except OpenCTIError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 
