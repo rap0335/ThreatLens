@@ -251,10 +251,9 @@ def health() -> dict[str, Any]:
 def overview() -> dict[str, Any]:
     try:
         data = dict(oc().overview())
-        # Keep the Command Center in sync with the Integrations page. These
-        # public feed counts are deliberately marked as feed entries rather
-        # than pretending they are already imported OpenCTI objects.
-        data["source_coverage"] = list(data.get("source_coverage") or []) + _public_feed_metrics()
+        # Upstream feed rows are not imported CTI objects. Keep them separate
+        # from connector coverage so totals cannot imply ingestion.
+        data["feed_metrics"] = _public_feed_metrics()
         return data
     except OpenCTIError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
@@ -417,6 +416,18 @@ def _integration_rows(
 ) -> list[dict[str, Any]]:
     rows = []
     coverage_by_name = {str(x.get("name", "")).lower(): x for x in (coverage or [])}
+    coverage_name = {
+        "ransomwarelive": "ransomware.live",
+        "misp-server": "misp server",
+        "misp-feed": "misp feed · circl osint",
+        "malwarebazaar": "malwarebazaar",
+        "threat-intel-xyz": "threat-intel.xyz",
+        "mitre": "mitre att&ck",
+        "reference": "reference datasets",
+        "openphish": "openphish public feed",
+        "sslbl": "abuse.ch ssl blacklist",
+        "misp-feed-metadata": "misp feed metadata",
+    }
     for item in INTEGRATION_CATALOG:
         conn = _find_connector(connectors, item["key"], item.get("connector_name"), item.get("match"))
         tokens = [t.lower() for t in item.get("author_tokens", [])]
@@ -430,11 +441,7 @@ def _integration_rows(
         else:
             status = "not_configured"
             active = False
-        coverage_row = next(
-            (v for name, v in coverage_by_name.items()
-             if item["name"].lower() in name or name in item["name"].lower()),
-            None,
-        )
+        coverage_row = coverage_by_name.get(coverage_name[item["key"]])
         object_totals = dict((coverage_row or {}).get("object_totals") or {})
         total_records = int((coverage_row or {}).get("total_records") or sum(object_totals.values()))
         rows.append({
@@ -598,7 +605,7 @@ def data_trash() -> dict[str, Any]:
     return {
         "total": 0,
         "items": [],
-        "note": "Trash is empty. This deployment does not expose soft-deleted objects; removals are permanent.",
+        "note": "Soft-deleted objects are not exposed by this deployment. The zero shown here is not a verified upstream trash count.",
         "generated_at": now_iso(),
     }
 

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronRight, Loader2, Search, X } from 'lucide-react';
 import { api } from '../api';
 import type { EntityItem, EntityResponse } from '../api';
-import { findEntityTab, formatDate, goExplorer, groupForTab, navigate } from '../router';
+import { findEntityTab, formatDate, groupForTab, navigate, useLocation } from '../router';
 
 interface Props {
   slug: string;
@@ -23,6 +23,7 @@ function currentSearch(): string {
 }
 
 export default function Explorer({ slug }: Props) {
+  const location = useLocation();
   const [search, setSearch] = useState(currentSearch());
   const [data, setData] = useState<EntityResponse | null>(null);
   const [items, setItems] = useState<EntityItem[]>([]);
@@ -35,7 +36,7 @@ export default function Explorer({ slug }: Props) {
   useEffect(() => {
     setSearch(currentSearch());
     setSelected(null);
-  }, [slug]);
+  }, [slug, location]);
 
   const load = async (query: string) => {
     const seq = ++requestSeq.current;
@@ -68,12 +69,15 @@ export default function Explorer({ slug }: Props) {
 
   const loadMore = async () => {
     if (!data?.next_cursor || loadingMore) return;
+    const seq = requestSeq.current;
     setLoadingMore(true);
     try {
       const res = await api.entities(slug, { search: search.trim(), limit: 40, after: data.next_cursor });
+      if (seq !== requestSeq.current) return;
       setItems((prev) => [...prev, ...res.items]);
-      setData({ ...res, items: [...items, ...res.items] });
+      setData((prev) => ({ ...res, items: [...(prev?.items || []), ...res.items] }));
     } catch (err) {
+      if (seq !== requestSeq.current) return;
       setError(err instanceof Error ? err.message : 'Failed to load more');
     } finally {
       setLoadingMore(false);
@@ -158,6 +162,9 @@ export default function Explorer({ slug }: Props) {
         </div>
       )}
 
+      {data?.supported === false && (
+        <div className="error-banner"><div><strong>Not available in this deployment</strong><p>This tab is listed for navigation parity but has no backend query yet. Zero does not mean there are no upstream records.</p></div></div>
+      )}
       <div className="panel table-panel">
         <div className="panel-body no-pad">
           <table className="data-table">
@@ -216,7 +223,9 @@ export default function Explorer({ slug }: Props) {
                       <span>
                         {search
                           ? `No results match “${search}”. Try a different search.`
-                          : `No ${label.toLowerCase()} are present in the combined dataset yet. This tab stays live and will populate automatically as soon as a connected source ingests ${label.toLowerCase()}.`}
+                           : data?.supported === false
+                             ? 'This entity type is not currently queried by ThreatLens.'
+                             : `No ${label.toLowerCase()} are present in the current query results.`}
                       </span>
                     </div>
                   </td>
@@ -279,14 +288,9 @@ export default function Explorer({ slug }: Props) {
                 </div>
               )}
               {selected.entity_type === 'Report' && (
-                <div className="drawer-actions">
-                  <button className="btn" onClick={() => { setSelected(null); goExplorer('indicators', selected.title); }}>
-                    Related indicators <ChevronRight size={14} />
-                  </button>
-                  <button className="btn" onClick={() => { setSelected(null); goExplorer('observables', selected.title); }}>
-                    Related observables <ChevronRight size={14} />
-                  </button>
-                </div>
+                <p className="muted" style={{ marginTop: 16 }}>
+                  Relationship-based indicator and observable evidence is not yet available in this detail view.
+                </p>
               )}
             </div>
           </aside>

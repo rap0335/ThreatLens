@@ -66,7 +66,7 @@ export default function Sources() {
         <header className="panel-head">
           <div>
             <h3><Layers size={16} /> Integrated sources &amp; core tabs</h3>
-            <p>Every integration lists the core platform tabs it feeds · click a tab to open the live data behind it</p>
+             <p>Tabs open the global entity catalog, not source-filtered records. Upstream feed counts are not imported objects.</p>
           </div>
         </header>
         <div className="panel-body integration-grid">
@@ -152,11 +152,8 @@ export default function Sources() {
       </div>
 
       <div className="two-col sources-cols">
-        <ChartCard title="Report Contribution by Source" subtitle="Reports ingested per author / source">
-          <EChart option={donutOption(data.authors, 'reports', 7)} height={330} onClick={(p) => {
-            const name = (p as { name?: string })?.name;
-            if (name && name !== 'Other') goExplorer('reports', name);
-          }} />
+        <ChartCard title="Report Contribution by Source" subtitle="Reports attributed to each author; chart does not filter records by author">
+          <EChart option={donutOption(data.authors, 'reports', 7)} height={330} />
         </ChartCard>
 
         <section className="panel flow-panel">

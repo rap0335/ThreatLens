@@ -39,6 +39,7 @@ export interface OverviewData {
   malware: DistItem[];
   sources: DistItem[];
   source_coverage: SourceCoverage[];
+  feed_metrics?: SourceCoverage[];
   timeline: TimelinePoint[];
   heatmap: HeatPoint[];
   heatmap_start: string;
@@ -78,6 +79,7 @@ export interface EntityResponse {
   items: EntityItem[];
   next_cursor: string | null;
   has_next: boolean;
+  supported?: boolean;
 }
 
 export interface CatalogTab {

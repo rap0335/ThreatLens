@@ -114,7 +114,7 @@ export function PirPage() {
         title: `Which threat actors are targeting victims in ${topCountry.name}?`,
         rationale: `${topCountry.name} reports the highest number of targeted victims across all sources.`,
         evidence: `${formatNumber(topCountry.value)} targeted victims`,
-        slug: 'reports', search: topCountry.name,
+        slug: 'countries', search: topCountry.name,
       });
     }
     if (topMalware) {
@@ -132,7 +132,7 @@ export function PirPage() {
         title: `Are victims resembling ${topVictim.name} appearing in newly ingested reporting?`,
         rationale: `${topVictim.name} is the most frequently targeted victim identity in the current dataset.`,
         evidence: `${formatNumber(topVictim.value)} target references`,
-        slug: 'reports', search: topVictim.name,
+        slug: 'reports',
       });
     }
     const topSource = data.sources[0];
@@ -142,7 +142,7 @@ export function PirPage() {
         title: `What new intelligence is arriving from ${topSource.name}?`,
         rationale: `${topSource.name} is the largest report contributor in the unified data layer.`,
         evidence: `${formatNumber(topSource.value)} reports`,
-        slug: 'reports', search: topSource.name,
+        slug: 'reports',
       });
     }
   }
@@ -153,7 +153,7 @@ export function PirPage() {
         <div>
           <span className="eyebrow">Workspace</span>
           <h1>PIR</h1>
-          <p>Priority Intelligence Requirements auto-derived from the live combined dataset · click any requirement to investigate</p>
+          <p>Suggested questions derived from the live dataset · links open entity lists, not relationship-filtered evidence</p>
         </div>
         <div className="title-actions">
           {data && <span className="updated-at">Updated {formatDate(data.generated_at, true)}</span>}
@@ -196,7 +196,7 @@ export function PirPage() {
             <div className="panel-body">
               <ol className="flow-list">
                 <li><span className="flow-num">1</span><div><strong>Live ranking</strong><p>Top threats, sectors, countries, malware and sources are ranked from the combined multi-source dataset on every refresh.</p></div></li>
-                <li><span className="flow-num">2</span><div><strong>Evidence links</strong><p>Each requirement opens the Explorer pre-filtered to the matching evidence so analysts can validate the priority immediately.</p></div></li>
+                 <li><span className="flow-num">2</span><div><strong>Explore records</strong><p>Links open relevant entity lists. Source and relationship-specific evidence filtering is not yet available.</p></div></li>
               </ol>
             </div>
           </section>

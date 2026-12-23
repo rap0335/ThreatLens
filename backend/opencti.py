@@ -261,10 +261,14 @@ class OpenCTIClient:
             "heatmap_end": now.date().isoformat(),
         }
 
-    def _count_label(self, label: str, observable: bool = False) -> int:
+    def _count_label(self, label: str, observable: bool = False,
+                     observable_type: str | None = None) -> int:
         """Count records carrying a source label without exposing engine fields."""
         root = "stixCyberObservables" if observable else "stixCoreObjects"
-        types = "" if observable else 'types: ["Stix-Core-Object"], '
+        types = (
+            f'types: ["{observable_type}"], ' if observable and observable_type
+            else ("" if observable else 'types: ["Stix-Core-Object"], ')
+        )
         q = f"""
         query($filters: FilterGroup) {{
           {root}({types}first: 1, filters: $filters) {{
@@ -290,6 +294,7 @@ class OpenCTIClient:
         counts: dict[str, dict[str, int]],
         connectors: list[dict[str, Any]],
         malware_bazaar_records: int,
+        malware_bazaar_artifacts: int,
     ) -> list[dict[str, Any]]:
         """Return connector-wide coverage, not just report-author counts."""
         report_counts = {str(x["name"]).lower(): int(x["value"]) for x in scan["sources"]}
@@ -326,7 +331,7 @@ class OpenCTIClient:
             ("MISP Server", ("misp",), 0, "published events",
              {"reports": 0, "indicators": 0, "observables": 0}),
             ("MalwareBazaar", ("malwarebazaar",), malware_bazaar_records, "labeled records",
-             {"malware": mb_core, "observables": mb_obs, "artifacts": 0}),
+             {"core_objects": mb_core, "observables": mb_obs, "artifacts_subset": malware_bazaar_artifacts}),
             ("MITRE ATT&CK", ("mitre",), mitre, "knowledge objects",
              {k.lower().replace("-", "_"): counts.get(k, {}).get("total", 0)
               for k in ("Malware", "Intrusion-Set", "Attack-Pattern", "Tool",
@@ -349,7 +354,7 @@ class OpenCTIClient:
                 "active": bool(c and c.get("active")),
                 "status": (c or {}).get("status", "not_configured"),
                 "last_seen_at": (c or {}).get("last_seen_at"),
-                "total_records": int(sum(object_totals.values())),
+                "total_records": int(value),
                 "object_totals": object_totals,
             })
         return out
@@ -413,6 +418,7 @@ class OpenCTIClient:
             connectors_f = pool.submit(self.connectors)
             malware_bazaar_core_f = pool.submit(self._count_label, "malware-bazaar", False)
             malware_bazaar_obs_f = pool.submit(self._count_label, "malware-bazaar", True)
+            malware_bazaar_artifacts_f = pool.submit(self._count_label, "malware-bazaar", True, "Artifact")
 
             counts = counts_f.result()
             threats = threats_f.result()
@@ -425,6 +431,7 @@ class OpenCTIClient:
             malware_bazaar_records = (
                 malware_bazaar_core_f.result() + malware_bazaar_obs_f.result()
             )
+            malware_bazaar_artifacts = malware_bazaar_artifacts_f.result()
 
         kpis = []
         for key, label, etype, slug, accent in self.KPI_DEFS:
@@ -448,7 +455,7 @@ class OpenCTIClient:
             "malware": malware,
             "sources": scan["sources"],
             "source_coverage": self._source_coverage(
-                scan, counts, connectors, malware_bazaar_records
+                scan, counts, connectors, malware_bazaar_records, malware_bazaar_artifacts
             ),
             "timeline": scan["timeline"],
             "heatmap": scan["heatmap"],
@@ -663,7 +670,8 @@ class OpenCTIClient:
         first = max(1, min(limit, 200))
         if mode == "none":
             return {"type": entity_type, "slug": slug, "label": tab["label"],
-                    "total": 0, "items": [], "next_cursor": None, "has_next": False}
+                    "total": 0, "items": [], "next_cursor": None, "has_next": False,
+                    "supported": False}
 
         if mode == "observable":
             variables: dict[str, Any] = {"types": [entity_type], "first": first}
@@ -701,6 +709,7 @@ class OpenCTIClient:
             "items": items,
             "next_cursor": page.get("endCursor") if page.get("hasNextPage") else None,
             "has_next": bool(page.get("hasNextPage")),
+            "supported": True,
         }
 
     # --------------------------------------------------------------- catalog

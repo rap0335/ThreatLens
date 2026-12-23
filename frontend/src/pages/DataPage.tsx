@@ -103,12 +103,15 @@ function RelationshipsView() {
 
   const loadMore = async () => {
     if (!data?.next_cursor || loadingMore) return;
+    const id = seq.current;
     setLoadingMore(true);
     try {
       const res = await api.relationships({ search: search.trim(), limit: 40, after: data.next_cursor });
+      if (id !== seq.current) return;
       setItems((prev) => [...prev, ...res.items]);
-      setData({ ...res, items: [...items, ...res.items] });
+      setData((prev) => ({ ...res, items: [...(prev?.items || []), ...res.items] }));
     } catch (err) {
+      if (id !== seq.current) return;
       setError(err instanceof Error ? err.message : 'Failed to load more');
     } finally {
       setLoadingMore(false);
@@ -329,11 +332,8 @@ function SharingView() {
     <>
       {error && <ErrorBlock message={error} onRetry={() => void load()} />}
       <div className="two-col sources-cols">
-        <ChartCard title="Shared Reports by Author" subtitle="Reports available to ThreatLens from each source organization">
-          <EChart option={donutOption(data?.authors || [], 'reports', 8)} height={330} onClick={(p) => {
-            const name = (p as { name?: string })?.name;
-            if (name && name !== 'Other') goExplorer('reports', name);
-          }} />
+        <ChartCard title="Shared Reports by Author" subtitle="Report-author breakdown; source-filtered drilldown is not available yet">
+          <EChart option={donutOption(data?.authors || [], 'reports', 8)} height={330} />
         </ChartCard>
         <section className="panel table-panel">
           <header className="panel-head">
@@ -341,13 +341,14 @@ function SharingView() {
           </header>
           <div className="panel-body no-pad">
             <table className="data-table">
-              <thead><tr><th>Integration</th><th>Status</th><th>Reports</th><th>Last seen</th></tr></thead>
+              <thead><tr><th>Integration</th><th>Status</th><th>Records</th><th>Type breakdown</th><th>Last seen</th></tr></thead>
               <tbody>
                 {(data?.integrations || []).map((row) => (
                   <tr key={row.key}>
                     <td><div className="cell-title">{row.name}</div><div className="cell-sub">{row.kind}</div></td>
                     <td><span className={`status-badge ${row.status}`}>{row.status.replace(/_/g, ' ')}</span></td>
-                    <td>{row.author_reports.toLocaleString()}</td>
+                    <td>{formatNumber(row.total_records)}</td>
+                    <td className="muted">{Object.entries(row.object_totals || {}).filter(([, n]) => n > 0).map(([kind, n]) => `${formatNumber(n)} ${kind.replace(/_/g, ' ')}`).join(' · ') || 'No imported objects'}</td>
                     <td className="nowrap muted">{row.last_seen_at ? formatDate(row.last_seen_at, true) : '—'}</td>
                   </tr>
                 ))}
@@ -397,9 +398,7 @@ function RestrictionView() {
           </header>
           <div className="panel-body chip-wrap label-cloud">
             {(data?.labels.items || []).map((l) => (
-              <button key={l.id} type="button" className="label-chip clickable" onClick={() => goExplorer('all-entities', l.value)}>
-                {l.value}
-              </button>
+               <span key={l.id} className="label-chip">{l.value}</span>
             ))}
             {!data?.labels.items.length && !loading && <span className="muted">No labels found.</span>}
           </div>
@@ -429,7 +428,7 @@ function TrashView() {
       <section className="panel">
         <div className="empty-state" style={{ padding: '56px 24px' }}>
           <Trash2 size={26} />
-          <strong>Trash is empty</strong>
+           <strong>Trash listing unavailable</strong>
           <span>{data?.note || 'No soft-deleted objects are present in this deployment.'}</span>
         </div>
       </section>

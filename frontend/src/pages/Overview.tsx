@@ -92,10 +92,10 @@ export default function Overview() {
   };
 
   const sourceCoverage = data.source_coverage || [];
+  const feedMetrics = data.feed_metrics || [];
   const maxSource = Math.max(1, ...sourceCoverage.map((s) => s.value));
   const maxCountry = Math.max(1, ...data.countries.map((c) => c.value));
   const topCountries = data.countries.slice(0, 10);
-  const totalCoverageRecords = sourceCoverage.reduce((sum, item) => sum + (item.total_records ?? item.value), 0);
   const formatObjectType = (key: string) => key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
   return (
@@ -125,7 +125,7 @@ export default function Overview() {
           <button className="link-btn" onClick={() => navigate('/sources')}>Manage sources <ChevronRight size={13} /></button>
         </div>
         <div className="source-strip-body">
-          {sourceCoverage.map((s, i) => (
+          {sourceCoverage.map((s) => (
             <div className="source-chip" key={s.name} title={`${s.name}: ${formatNumber(s.value)} ${s.unit}`}>
               <span className={`source-dot ${s.active ? 'live' : 'idle'}`} />
               <span className="source-name">{s.name}</span>
@@ -149,9 +149,8 @@ export default function Overview() {
         <div className="coverage-panel-head">
           <div>
             <span className="source-strip-title"><Database size={15} /> Source object statistics</span>
-            <p>Live records by source and object type · feed entries are shown separately until imported</p>
+            <p>Available imported records and reference objects by source; categories can overlap</p>
           </div>
-          <strong>{formatNumber(totalCoverageRecords)} total tracked records</strong>
         </div>
         <div className="coverage-grid">
           {sourceCoverage.map((source) => (
@@ -177,20 +176,39 @@ export default function Overview() {
         </div>
       </section>
 
+      <section className="coverage-panel panel" aria-label="Upstream public feeds">
+        <div className="coverage-panel-head">
+          <div>
+            <span className="source-strip-title"><Database size={15} /> Upstream feed snapshots · not imported</span>
+            <p>Public source-file counts only. These are not included in the CTI KPI totals or source object totals.</p>
+          </div>
+        </div>
+        <div className="coverage-grid">
+          {feedMetrics.map((feed) => (
+            <button key={feed.name} className="coverage-card" type="button" onClick={() => navigate('/sources')}>
+              <span className="source-dot idle" />
+              <span className="coverage-card-name">{feed.name}</span>
+              <strong>{formatNumber(feed.value)}</strong>
+              <span className="coverage-card-unit">{feed.unit} · {feed.status.replace(/_/g, ' ')}</span>
+            </button>
+          ))}
+        </div>
+      </section>
+
       <div className="chart-grid">
         <ChartCard title="Most Active Threats" subtitle="Threat actors, intrusion sets and campaigns by target relationships · click a bar to drill down" className="span-6">
           <EChart option={chartOptions.threats} height={330} onClick={clickBar('threats')} />
         </ChartCard>
-        <ChartCard title="Most Targeted Victims" subtitle="Sectors, countries and victim identities targeted · click a bar to inspect matching reports" className="span-6">
-          <EChart option={chartOptions.victims} height={330} onClick={clickBar('victims')} />
+        <ChartCard title="Most Targeted Victims" subtitle="Sectors, countries and victim identities by target relationships" className="span-6">
+          <EChart option={chartOptions.victims} height={330} />
         </ChartCard>
 
-        <ChartCard title="World Threat Map · Targeted Countries" subtitle={`${data.countries.length} countries across the unified data layer · graduated intensity map · click a country to drill down`} className="span-6 map-card">
+        <ChartCard title="World Threat Map · Targeted Countries" subtitle={`${data.countries.length} countries across the unified data layer · graduated intensity map · click a country to open its location record`} className="span-12 map-card">
           <div className="map-layout">
             <div className="map-canvas">
               <EChart option={chartOptions.countries} height={392} onClick={(p) => {
                 const name = (p as { data?: { displayName?: string } })?.data?.displayName;
-                if (name) goExplorer('reports', name);
+                if (name) goExplorer('countries', name);
               }} />
             </div>
             <div className="map-rank-wrap" aria-label="Top targeted countries">
@@ -204,8 +222,8 @@ export default function Overview() {
                     <button
                       type="button"
                       className="map-rank-row"
-                      title={`${c.name}: ${c.value.toLocaleString()} targeted victims — open matching reports`}
-                      onClick={() => goExplorer('reports', c.name)}
+                      title={`${c.name}: ${c.value.toLocaleString()} targeted victims — open country record`}
+                      onClick={() => goExplorer('countries', c.name)}
                     >
                       <span className="map-rank-num">{i + 1}</span>
                       <span className="map-rank-name">{c.name}</span>
@@ -230,11 +248,8 @@ export default function Overview() {
             if (name && name !== 'Other') goExplorer('sectors', name);
           }} />
         </ChartCard>
-        <ChartCard title="Reports by Author" subtitle="Report records by source author; connector-wide coverage is shown above" className="span-3">
-          <EChart option={chartOptions.sources} height={390} onClick={(p) => {
-            const name = (p as { name?: string })?.name;
-            if (name && name !== 'Other') goExplorer('reports', name);
-          }} />
+        <ChartCard title="Reports by Author" subtitle="Report records by author; open Integrations for connector-wide coverage" className="span-3">
+          <EChart option={chartOptions.sources} height={390} onClick={() => navigate('/sources')} />
         </ChartCard>
 
         <ChartCard title="Most Active Malware" subtitle="Malware families used by threat actors · click a slice" className="span-4">

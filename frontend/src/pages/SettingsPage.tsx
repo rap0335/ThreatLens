@@ -168,7 +168,7 @@ export default function SettingsPage({ path }: Props) {
             <header className="panel-head"><div><h3><Tags size={16} /> Labels</h3><p>{formatNumber(data.taxonomies.labels_total)} labels total</p></div></header>
             <div className="panel-body chip-wrap label-cloud">
               {data.taxonomies.labels.map((l) => (
-                <button key={l.id} type="button" className="label-chip clickable" onClick={() => goExplorer('all-entities', l.value)}>{l.value}</button>
+                 <span key={l.id} className="label-chip">{l.value}</span>
               ))}
             </div>
           </section>
@@ -212,7 +212,7 @@ export default function SettingsPage({ path }: Props) {
                   <thead><tr><th>Author</th><th className="right">Reports</th></tr></thead>
                   <tbody>
                     {data.activity.authors.map((a) => (
-                      <tr key={a.name} className="clickable-row" onClick={() => goExplorer('reports', a.name)}>
+                       <tr key={a.name}>
                         <td><div className="cell-title">{a.name}</div></td>
                         <td className="right">{a.value.toLocaleString()}</td>
                       </tr>
