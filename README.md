@@ -144,6 +144,13 @@ and protects both the SPA and `/api/*` with an HTTP Basic sign-in. The health
 endpoint is intentionally exempt for monitoring. The VM stores its self-signed
 certificate and generated login password under `/home/cti/.config/threatlens/`
 (not in Git). The certificate has IP SANs for `10.100.120.52` and `127.0.0.1`.
+The Command Center and dashboard world maps use OpenCTI's bundled PMTiles
+basemap and country geometry through authenticated same-origin `/api/map/*`
+proxies. Their MapLibre style follows OpenCTI Community Edition's `GeoMap.tsx`
+(Apache-2.0), with ThreatLens targeting overlays and drilldowns. OpenCTI on
+port 8080 must be healthy for map tiles to render. The frontend uses Terser
+minification because the default esbuild minifier broke MapLibre rendering in
+the deployed Chromium environment.
 Browsers must explicitly trust this self-signed certificate; use a proper
 internal-CA certificate when available. To retrieve the password **on the VM**,
 run `sudo cat /home/cti/.config/threatlens/auth-password` in a private terminal.

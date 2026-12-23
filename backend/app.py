@@ -11,16 +11,18 @@ import base64
 import binascii
 import hmac
 import json
+import re
 import os
 import sqlite3
 import time
+import urllib.error
 import urllib.request
 import uuid
 from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -287,6 +289,59 @@ def overview() -> dict[str, Any]:
         return data
     except OpenCTIError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.get("/api/map/world.pmtiles")
+def opencti_world_tiles(request: Request):
+    """Authenticated same-origin Range proxy for OpenCTI's bundled world basemap."""
+    requested_range = request.headers.get("range")
+    if not requested_range or not re.fullmatch(r"bytes=\d+-\d*", requested_range):
+        raise HTTPException(status_code=416, detail="A single byte range is required")
+    upstream = urllib.request.Request(
+        "http://127.0.0.1:8080/maps/world.pmtiles",
+        headers={"Range": requested_range},
+    )
+    try:
+        response = urllib.request.urlopen(upstream, timeout=20)
+    except urllib.error.HTTPError as exc:
+        raise HTTPException(status_code=exc.code, detail="Basemap range unavailable") from exc
+    except (urllib.error.URLError, TimeoutError) as exc:
+        raise HTTPException(status_code=502, detail="OpenCTI basemap unavailable") from exc
+
+    def chunks():
+        with response:
+            while chunk := response.read(65536):
+                yield chunk
+
+    headers = {
+        key: response.headers[key]
+        for key in ("Content-Range", "Content-Length", "Accept-Ranges", "ETag")
+        if response.headers.get(key)
+    }
+    headers["Cache-Control"] = "private, max-age=300"
+    return StreamingResponse(
+        chunks(), status_code=response.status, headers=headers,
+        media_type="application/octet-stream",
+    )
+
+
+@app.get("/api/map/countries.json")
+def opencti_country_boundaries():
+    """Serve the exact country geometry used by OpenCTI's GeoMap overlay."""
+    try:
+        response = urllib.request.urlopen(
+            "http://127.0.0.1:8080/maps/countries.json", timeout=30,
+        )
+    except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as exc:
+        raise HTTPException(status_code=502, detail="OpenCTI country geometry unavailable") from exc
+
+    def chunks():
+        with response:
+            while chunk := response.read(65536):
+                yield chunk
+
+    return StreamingResponse(chunks(), media_type="application/json",
+                             headers={"Cache-Control": "private, max-age=300"})
 
 
 @app.get("/api/entities/{entity_type}")
