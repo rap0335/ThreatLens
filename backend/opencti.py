@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 ENV_FILE = os.environ.get("OPENCTI_ENV_FILE", "/home/cti/opencti/.env")
-OPENCTI_URL = os.environ.get("OPENCTI_URL", "http://127.0.0.1:8080").rstrip("/")
+OPENCTI_URL = os.environ.get("OPENCTI_URL", "http://127.0.0.1:8082").rstrip("/")
 GRAPHQL_URL = f"{OPENCTI_URL}/graphql"
 
 _cache_lock = threading.Lock()

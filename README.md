@@ -24,11 +24,11 @@ map and phase plan.
 Browser (ThreatLens SPA)
    │  /api/*  (no secrets, no tokens)
    ▼
-ThreatLens Control API  (FastAPI, port 8095)
+ThreatLens Control API  (FastAPI, port 8080)
    │  server-side aggregation + 20-60s cache
    │  Authorization header injected server-side from env file
    ▼
-Internal data engine GraphQL (127.0.0.1:8080 during transition)
+Internal data engine GraphQL (127.0.0.1:8082, loopback only during transition)
 ```
 
 1. Every dashboard figure is a **provider** defined on the server
@@ -66,7 +66,7 @@ Environment variables:
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `OPENCTI_ENV_FILE` | `/home/cti/opencti/.env` | File containing `OPENCTI_ADMIN_TOKEN` |
-| `OPENCTI_URL` | `http://127.0.0.1:8080` | Data engine GraphQL endpoint |
+| `OPENCTI_URL` | `http://127.0.0.1:8082` | Data engine GraphQL endpoint (loopback only) |
 | `THREATLENS_DATA_DIR` | `<repo>/data` | SQLite dashboard store directory |
 | `OLLAMA_URL` | unset | When set, `/api/ai/chat` proxies to a local-only model |
 | `THREATLENS_AI_MODEL` | `qwen2.5:7b` | Local model name |
@@ -83,29 +83,30 @@ systemctl --user daemon-reload
 systemctl --user enable --now threatlens-platform.service
 ```
 
-The service listens on `0.0.0.0:8095` and serves both `/api/*` and the built SPA.
+The service listens on `0.0.0.0:8080` and serves both `/api/*` and the built SPA.
 Rollback is simply stopping the new unit; the data engine and the legacy v1
 service are untouched.
 
 ### Opening the UI from a workstation
 
-The inter-VLAN firewall currently allows only TCP 22 and 8080 to the CTI VM, so
-`http://10.100.120.52:8095` times out from analyst VLANs. Use the helper that
-opens an SSH tunnel and launches the browser:
+ThreatLens now uses **port 8080**, the port already allowed through the
+Fortinet firewall for the CTI VM. Open:
 
-```powershell
-# Windows workstation
-powershell -ExecutionPolicy Bypass -File deploy\open-threatlens.ps1
-# -> http://127.0.0.1:8095/
 ```
+http://10.100.120.52:8080/
+```
+
+or run `deploy\open-threatlens.ps1` (Windows) / `deploy/open-threatlens.sh`
+(Linux/macOS) to launch it in the default browser.
+
+The internal data engine (transition phase only) was moved to loopback
+`127.0.0.1:8082`; its legacy UI is no longer exposed on the network. If an
+administrator needs to reach it, use an SSH local forward:
 
 ```bash
-# Linux/macOS workstation
-./deploy/open-threatlens.sh
+ssh -N -L 8082:127.0.0.1:8082 cti
+# then http://127.0.0.1:8082/
 ```
-
-Once the firewall team allows TCP 8095 from the analyst VLANs, the UI can be
-opened directly at `http://10.100.120.52:8095/`.
 
 ## API summary
 

@@ -142,8 +142,10 @@ Deliverables:
   polar area, activity area chart, heatmap; Explorer pages with search,
   filters and drill-down; Dashboards builder with provider-backed widgets;
   Sources hub; Assistant placeholder.
-- Deployed as a non-invasive host service on VM port `8095` (OpenCTI remains
-  on 8080; ThreatLens v1 fallback remains loopback 8081).
+- Deployed as a non-invasive host service on VM port `8080`, taking over the
+  Fortinet-allowed web port. The data engine's host publish moved to loopback
+  `127.0.0.1:8082` (containers still use the internal network); ThreatLens v1
+  fallback remains loopback 8081.
 Acceptance:
 - KPI cards click through to Explorer with matching counts.
 - No OpenCTI/Filigran/Ask Ariane branding in the new UI.
@@ -198,26 +200,32 @@ Acceptance:
 9. [x] Deploy on VM port 8095, verify via HTTP/Playwright (0 console errors,
     no OpenCTI/Filigran/Ariane branding, custom dashboard persists live data),
     commit.
-10. [ ] Next: request firewall opening for TCP 8095 from analyst VLANs (currently
-    only 22 and 8080 reach the VM from the workstation; use
-    `deploy/open-threatlens.ps1` SSH tunnel meanwhile), then auth/login, saved
-    filters, source drilldowns, local Ollama wiring.
+10. [x] Move ThreatLens onto Fortinet-allowed port 8080 and relocate the data
+    engine host publish to loopback 8082; add 8080 to host-process hardening
+    chain; verify direct workstation access and full Playwright QA.
+11. [ ] Next: auth/login, saved filters, source drilldowns, local Ollama wiring.
 
 ## 7. Deployment and rollback
 
 - New service files: `/home/cti/threatlens-platform` (app + venv + `data/`),
-  systemd user unit `threatlens-platform.service` listening on `0.0.0.0:8095`.
-- Non-invasive: does not modify OpenCTI containers, volumes or ports. Rollback
-  is stopping the new unit; OpenCTI on 8080 and ThreatLens v1 on 8081 remain
-  untouched.
+  systemd user unit `threatlens-platform.service` listening on `0.0.0.0:8080`
+  (reachable at `http://10.100.120.52:8080/`, the Fortinet-allowed web port).
+- Data engine host publish moved from `0.0.0.0:8080` to `127.0.0.1:8082`
+  (`OPENCTI_BIND=127.0.0.1`, `OPENCTI_PORT=8082`, `OPENCTI_HOST=127.0.0.1` in
+  `/home/cti/opencti/.env`; only the `opencti` container was recreated, no
+  volumes touched). Container-to-container URLs remain `http://opencti:8080`.
+  The legacy engine UI is no longer exposed on the network; reach it through
+  `ssh -N -L 8082:127.0.0.1:8082 cti` if ever required.
+- Host firewall: `8080` added to `HOST_PORTS` in
+  `/home/infosec/infosec-siem/deploy/scripts/harden-network.sh`, so host
+  TCP 8080 is filtered by `RAPICS-HOST` (trusted VLANs only) just like other
+  host services; `DOCKER-USER` continues to allow trusted VLANs on the listed
+  ports.
+- Rollback: stop `threatlens-platform.service`, restore the `.env` backup in
+  `/home/cti/opencti/` and run `docker compose up -d --no-deps opencti` to put
+  the engine back on 8080.
 - Backend reads `/home/cti/opencti/.env` only for `OPENCTI_ADMIN_TOKEN`; no
   secret is echoed, logged, or sent to the browser.
-- Network note: the inter-VLAN firewall currently permits only TCP 22 and 8080
-  from analyst workstations (10.10.10.0/24) to the CTI VM, so direct access to
-  `10.100.120.52:8095` times out. Use `deploy/open-threatlens.ps1` (starts an
-  SSH local forward on `127.0.0.1:8095` and opens the browser) until a 8095
-  allow rule is added on the firewall. The VM's INPUT chain and `RAPICS-HOST`
-  chain already trust 10.10.10.0/24.
 
 ## 8. Risks and mitigations
 
