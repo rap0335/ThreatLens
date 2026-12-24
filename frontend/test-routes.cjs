@@ -5,7 +5,19 @@ const { runInNewContext } = require('node:vm');
 const bundle = buildSync({ entryPoints: ['src/routes.ts'], bundle: true, format: 'cjs', write: false });
 const context = { module: {} };
 runInNewContext(bundle.outputFiles[0].text, context);
-const { randomPlace } = context.module.exports;
+const { randomPlace, visibleLand } = context.module.exports;
+const view = {
+  project: ([x, y]) => ({ x, y }),
+  queryRenderedFeatures: (box, { layers }) => {
+    if (layers[0] === 'earth') return box[0] < 250 ? [{}] : [];
+    assert.equal(layers[0], 'water');
+    return box[1][0] >= 200 ? [{}] : [];
+  },
+};
+assert(visibleLand(view, [120, 100], 600, 300));
+for (const pos of [[199, 100], [220, 100], [400, 100], [0, 90], [120, 301]]) {
+  assert(!visibleLand(view, pos, 600, 300));
+}
 const coords = new Set();
 const countries = new Map();
 for (let i = 0; i < 5000; i++) {
