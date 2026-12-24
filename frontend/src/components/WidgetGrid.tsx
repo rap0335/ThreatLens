@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { GripHorizontal } from 'lucide-react';
 import type { GridLayoutItem } from '../api';
 
@@ -94,27 +94,12 @@ export default function WidgetGrid({
   items, onChange, renderItem, constraints = {}, cols = 12, rowHeight = 36, gap = 14, className = '',
 }: Props) {
   const gridRef = useRef<HTMLDivElement | null>(null);
-  const layoutRef = useRef<GridLayoutItem[]>(items);
-  const interactingRef = useRef(false);
-  const [layout, setLayout] = useState<GridLayoutItem[]>(items);
-  const [active, setActive] = useState<{ id: string; type: 'move' | 'resize' } | null>(null);
-
-  useEffect(() => {
-    if (interactingRef.current) return;
-    layoutRef.current = items;
-    setLayout(items);
-  }, [items]);
-
-  const applyLayout = (next: GridLayoutItem[]) => {
-    const current = layoutRef.current;
-    if (sameLayout(current, next)) return;
-    layoutRef.current = next;
-    setLayout(next);
-  };
+  const cancel = useRef<(() => void) | null>(null);
+  useEffect(() => () => cancel.current?.(), [items]);
 
   const startInteraction = (event: ReactPointerEvent<HTMLElement>, id: string,
     type: 'move' | 'resize', handle?: Handle) => {
-    if (event.button !== 0 || interactingRef.current) return;
+    if (event.button !== 0 || cancel.current) return;
     const target = event.target as HTMLElement;
     const fromHandle = Boolean(target.closest('.grid-drag-handle'));
     if (type === 'move' && !fromHandle) {
@@ -123,7 +108,7 @@ export default function WidgetGrid({
       if (!header) return;
     }
     const grid = gridRef.current;
-    const startItem = layoutRef.current.find((item) => item.id === id);
+    const startItem = items.find((item) => item.id === id);
     if (!grid || !startItem) return;
     const rect = grid.getBoundingClientRect();
     if (!rect.width) return;
@@ -132,18 +117,23 @@ export default function WidgetGrid({
     const colWidth = (rect.width - gap * (cols - 1)) / cols;
     const stepX = colWidth + gap;
     const stepY = rowHeight + gap;
-    const original = layoutRef.current.map((item) => ({ ...item }));
+    const original = items;
     const interaction: Interaction = {
       type, id, handle, startX: event.clientX, startY: event.clientY,
       startItem: { ...startItem }, stepX, stepY, original,
     };
-    interactingRef.current = true;
-    setActive({ id, type });
+    const preview = document.createElement('div');
+    preview.className = 'grid-preview';
+    grid.appendChild(preview);
     document.body.classList.add('grid-interacting');
-
-    const onMove = (moveEvent: PointerEvent) => {
-      const dx = (moveEvent.clientX - interaction.startX) / interaction.stepX;
-      const dy = (moveEvent.clientY - interaction.startY) / interaction.stepY;
+    let pending = startItem;
+    let frame = 0;
+    let pointer = event.nativeEvent;
+    const paint = () => {
+      frame = 0;
+      const bounds = grid.getBoundingClientRect();
+      const dx = (pointer.clientX - interaction.startX + rect.left - bounds.left) / interaction.stepX;
+      const dy = (pointer.clientY - interaction.startY + rect.top - bounds.top) / interaction.stepY;
       const start = interaction.startItem;
       let rectNext: GridLayoutItem;
 
@@ -151,7 +141,6 @@ export default function WidgetGrid({
         const desiredX = clamp(Math.round(start.x + dx), 0, cols - start.w);
         const desiredY = clamp(Math.round(start.y + dy), 0, 400);
         rectNext = { ...start, x: desiredX, y: desiredY };
-        applyLayout(resolveLayout(interaction.original, rectNext, cols));
       } else {
         const limits = constraints[id] || {};
         const minW = Math.min(cols, limits.minW ?? 2);
@@ -176,28 +165,49 @@ export default function WidgetGrid({
           h = bottom - y;
         }
         rectNext = { ...start, x, y, w, h };
-        applyLayout(resolveLayout(interaction.original, rectNext, cols));
       }
+      pending = rectNext;
+      const { x, y, w, h } = pending;
+      preview.style.transform = `translate3d(${x * stepX}px,${y * stepY}px,0)`;
+      preview.style.width = `${w * stepX - gap}px`;
+      preview.style.height = `${h * stepY - gap}px`;
+      preview.textContent = `${w} × ${h}`;
     };
-
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerId !== event.pointerId) return;
+      pointer = e;
+      if (!frame) frame = requestAnimationFrame(paint);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') cleanup(); };
     const cleanup = () => {
+      cancelAnimationFrame(frame);
+      preview.remove();
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('blur', cleanup);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
-      interactingRef.current = false;
-      setActive(null);
+      window.removeEventListener('pointercancel', cleanup);
+      cancel.current = null;
       document.body.classList.remove('grid-interacting');
     };
 
-    const onUp = () => {
+    const onUp = (e: PointerEvent) => {
+      if (e.pointerId !== event.pointerId) return;
+      pointer = e;
+      cancelAnimationFrame(frame);
+      paint();
       cleanup();
-      const final = layoutRef.current;
+      const final = resolveLayout(original, pending, cols);
       if (!sameLayout(final, original)) onChange(final.map((item) => ({ ...item })));
     };
 
+    cancel.current = cleanup;
+    paint();
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('blur', cleanup);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
+    window.addEventListener('pointercancel', cleanup);
   };
 
   return (
@@ -210,12 +220,11 @@ export default function WidgetGrid({
         gap: `${gap}px`,
       }}
     >
-      {layout.map((item) => {
-        const isActive = active?.id === item.id;
+      {items.map((item) => {
         return (
           <div
             key={item.id}
-            className={`grid-widget${isActive ? ` active ${active.type}` : ''}`}
+            className="grid-widget"
             style={{ gridColumn: `${item.x + 1} / span ${item.w}`, gridRow: `${item.y + 1} / span ${item.h}` }}
           >
             <div className="grid-widget-inner">

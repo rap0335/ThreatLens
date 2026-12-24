@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "build:opencti": "esbuild ../opencti-portal/tl-sim-map.js --bundle --minify --outfile=../opencti-portal/overlay.bundle.js",
     "dev": "vite --host 127.0.0.1 --port 5174",
     "build": "tsc --noEmit -p tsconfig.json && vite build --minify terser",
     "preview": "vite preview --host 127.0.0.1 --port 4174"
@@ -22,6 +23,7 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.4",
+    "esbuild": "^0.25.12",
     "terser": "^5.51.4",
     "typescript": "~5.7.2",
     "vite": "^6.0.7"

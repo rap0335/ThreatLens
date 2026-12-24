@@ -101,6 +101,8 @@ export default function Overview() {
   const [layout, setLayout] = useState<GridLayoutItem[]>(DEFAULT_LAYOUT);
   const [layoutState, setLayoutState] = useState<'saving' | 'saved' | 'error' | null>(null);
   const layoutTimer = useRef<number | null>(null);
+  const saves = useRef(Promise.resolve());
+  const revision = useRef(0);
 
   const load = async () => {
     setLoading(true);
@@ -126,22 +128,25 @@ export default function Overview() {
     let active = true;
     api.overviewLayout()
       .then((result) => {
-        if (active && result.layout?.length) setLayout(normalizeStoredLayout(result.layout));
+        if (active && !revision.current && result.layout?.length) setLayout(normalizeStoredLayout(result.layout));
       })
       .catch(() => undefined);
     return () => { active = false; };
   }, []);
 
   const saveLayout = useCallback((next: GridLayoutItem[]) => {
+    const version = ++revision.current;
+    if (layoutTimer.current) window.clearTimeout(layoutTimer.current);
     setLayout(next);
     setLayoutState('saving');
-    api.saveOverviewLayout(next)
+    saves.current = saves.current.then(() => api.saveOverviewLayout(next))
       .then(() => {
+        if (version !== revision.current) return;
         setLayoutState('saved');
         if (layoutTimer.current) window.clearTimeout(layoutTimer.current);
         layoutTimer.current = window.setTimeout(() => setLayoutState(null), 2400);
       })
-      .catch(() => setLayoutState('error'));
+      .catch(() => { if (version === revision.current) setLayoutState('error'); });
   }, []);
 
   const chartOptions = useMemo(() => {
@@ -303,8 +308,8 @@ export default function Overview() {
     }
     if (id === 'chart-map') {
       return <ChartCard
-        title="World Threat Map · Simulated Live Attacks"
-        subtitle={`Simulated attack flows & stats are decorative and independent of your data · ${data.countries.length} reported countries across the unified data layer · click a country to open its location record`}
+        title="World Threat Map"
+        subtitle={`${data.countries.length} reported countries · Select a highlighted country to open its record`}
         className="span-12 map-card"
       >
         <ThreatMap
@@ -421,6 +426,11 @@ export default function Overview() {
           {layoutState === 'saved' && <span className="layout-save-state saved"><Check size={13} /> Layout saved</span>}
           {layoutState === 'error' && <span className="layout-save-state error">Layout not saved</span>}
           <span className="updated-at">Updated {formatDate(data.generated_at, true)}</span>
+          <button className="btn" onClick={() => {
+            if (window.confirm('Restore all Command Center widget positions and sizes to their defaults?')) {
+              saveLayout(DEFAULT_LAYOUT);
+            }
+          }}>Restore defaults</button>
           <button className="btn" onClick={() => void load()} disabled={loading}>
             <RefreshCw size={14} className={loading ? 'spin' : ''} /> Refresh
           </button>
