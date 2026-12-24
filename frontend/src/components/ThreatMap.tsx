@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import * as maplibre from 'maplibre-gl';
-import type { StyleSpecification } from 'maplibre-gl';
+import type { StyleSpecification, SymbolLayerSpecification } from 'maplibre-gl';
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import { Protocol } from 'pmtiles';
 import 'maplibre-gl/dist/maplibre-gl.css';
@@ -13,6 +13,7 @@ import type { DistItem } from '../api';
 import { mapColor } from '../charts';
 import { matchCountryFeature } from '../world';
 import { animate, mapControls, type Summary } from '../routes';
+import { THREAT_MAP_THEME, threatSeverity } from '../threatMapTheme';
 
 maplibre.setWorkerUrl(workerUrl);
 const protocol = new Protocol();
@@ -23,40 +24,70 @@ const basemap = `pmtiles://${window.location.origin}/api/map/world.pmtiles`;
 /** Fixed tactical dark basemap so simulated trajectories stay vivid in every
  * portal theme, matching the reference live-threat-map look. */
 function mapStyle(): StyleSpecification {
-  const bg = '#0d1f34';
-  const water = '#050b15';
-  const road = '#1a6a8c';
-  const boundary = '#238ab3';
-  const label = '#c3d7e9';
+  const theme = THREAT_MAP_THEME;
+  const fonts = `${window.location.origin}/fonts`;
   return {
     version: 8,
     sources: { protomaps: { type: 'vector', url: basemap } },
+    // Local font files let MapLibre draw place labels without an external glyph server.
+    'font-faces': {
+      'Roboto Bold': [
+        { url: `${fonts}/roboto-latin-700.woff2` },
+        { url: `${fonts}/roboto-latin-ext-700.woff2` },
+      ],
+      'Roboto Medium': [
+        { url: `${fonts}/roboto-latin-500.woff2` },
+        { url: `${fonts}/roboto-latin-ext-500.woff2` },
+      ],
+    },
     layers: [
-      { id: 'background', type: 'background', paint: { 'background-color': water } },
+      { id: 'background', type: 'background', paint: { 'background-color': theme.ocean } },
       { id: 'earth', type: 'fill', source: 'protomaps', 'source-layer': 'earth',
-        paint: { 'fill-color': bg } },
+        paint: { 'fill-color': theme.land } },
       { id: 'water', type: 'fill', source: 'protomaps', 'source-layer': 'water',
-        paint: { 'fill-color': water } },
+        paint: { 'fill-color': theme.ocean } },
       { id: 'roads-casing', type: 'line', source: 'protomaps', 'source-layer': 'roads', minzoom: 7,
-        paint: { 'line-color': '#062033', 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.5, 14, 6] } },
+        paint: { 'line-color': '#0A1B27', 'line-width': ['interpolate', ['linear'], ['zoom'], 7, 0.5, 14, 6] } },
       { id: 'roads', type: 'line', source: 'protomaps', 'source-layer': 'roads', minzoom: 5,
-        paint: { 'line-color': road, 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 0.3, 14, 4] } },
+        paint: { 'line-color': theme.road, 'line-width': ['interpolate', ['linear'], ['zoom'], 5, 0.3, 14, 4],
+          'line-opacity': 0.55 } },
       { id: 'boundaries', type: 'line', source: 'protomaps', 'source-layer': 'boundaries',
         filter: ['==', ['get', 'kind'], 'country'],
-        paint: { 'line-color': boundary,
-          'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.6, 6, 1.6] } },
-      { id: 'places-country', type: 'symbol', source: 'protomaps', 'source-layer': 'places',
-        filter: ['==', ['get', 'kind'], 'country'],
-        layout: { 'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name']],
-          'text-font': ['Roboto Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 2, 10, 6, 14] },
-        paint: { 'text-color': label, 'text-halo-color': '#0d1f34', 'text-halo-width': 0.8 } },
-      { id: 'places-city', type: 'symbol', source: 'protomaps', 'source-layer': 'places',
-        filter: ['==', ['get', 'kind'], 'locality'], minzoom: 5,
-        layout: { 'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name']],
-          'text-font': ['Roboto Medium'], 'text-size': ['interpolate', ['linear'], ['zoom'], 5, 10, 10, 13] },
-        paint: { 'text-color': label, 'text-halo-color': bg, 'text-halo-width': 0.7 } },
+        paint: { 'line-color': theme.boundary,
+          'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.45, 6, 1.1],
+          'line-opacity': theme.boundaryOpacity } },
     ],
   };
+}
+
+interface CountryShape {
+  properties: { ISO2: string; ISO3: string; NAME: string; LON: number; LAT: number };
+  geometry: { type: string; coordinates: unknown };
+}
+
+function shapeArea(shape: CountryShape): number {
+  const ringArea = (ring: number[][]) => {
+    let sum = 0;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      sum += ring[j][0] * ring[i][1] - ring[i][0] * ring[j][1];
+    }
+    return Math.abs(sum) / 2;
+  };
+  const coords = shape.geometry.coordinates as never;
+  const polygons: number[][][][] = shape.geometry.type === 'Polygon'
+    ? [coords] : shape.geometry.type === 'MultiPolygon' ? coords : [];
+  let total = 0;
+  for (const polygon of polygons) {
+    const outer = polygon[0];
+    if (!Array.isArray(outer) || !outer.length) continue;
+    const meanLat = outer.reduce((sum, point) => sum + point[1], 0) / outer.length;
+    total += ringArea(outer) * Math.cos(meanLat * Math.PI / 180);
+  }
+  return Math.round(total);
+}
+
+function labelName(name: string): string {
+  return name === 'United States of America' ? 'United States' : name;
 }
 
 interface Props {
@@ -124,10 +155,7 @@ export default function ThreatMap({ countries, onCountryClick, height = 440, onB
       }
     });
     map.on('load', async () => {
-      let collection: { features: Array<{
-        properties: { ISO2: string; ISO3: string; NAME: string };
-        geometry: unknown;
-      }> };
+      let collection: { features: CountryShape[] };
       try {
         const response = await fetch('/api/map/countries.json');
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -142,17 +170,84 @@ export default function ThreatMap({ countries, onCountryClick, height = 440, onB
         const value = [country.properties.ISO2, country.properties.ISO3, country.properties.NAME]
           .map((candidate) => values.get(normalize(candidate))).find(Boolean);
         if (!value) return [];
+        const level = threatSeverity(value.value, max);
+        const style = THREAT_MAP_THEME.severity[level];
         return [{ ...country, type: 'Feature', properties: { ...country.properties, displayName: value.name,
-          value: value.value, color: mapColor(value.value, max) } }];
+          value: value.value, severity: level, fill: style.fill, border: style.border, glow: style.glow,
+          borderOpacity: style.borderOpacity, glowOpacity: style.glowOpacity } }];
       });
       map.addSource('threatlens-targets', {
         type: 'geojson',
         data: { type: 'FeatureCollection', features } as never,
       });
-      map.addLayer({ id: 'threatlens-targets-fill', type: 'fill', source: 'threatlens-targets',
-        paint: { 'fill-color': ['get', 'color'], 'fill-opacity': 0.32 } });
-      map.addLayer({ id: 'threatlens-targets-outline', type: 'line', source: 'threatlens-targets',
-        paint: { 'line-color': ['get', 'color'], 'line-width': 1.3, 'line-opacity': 0.9 } });
+      map.addLayer({
+        id: 'threatlens-targets-fill', type: 'fill', source: 'threatlens-targets',
+        paint: { 'fill-color': ['get', 'fill'], 'fill-opacity': THREAT_MAP_THEME.fillOpacity },
+      });
+      map.addLayer({
+        id: 'threatlens-targets-glow', type: 'line', source: 'threatlens-targets',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': ['get', 'glow'],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 1, 2.6, 5, 3.4, 9, 4.4],
+          'line-blur': ['interpolate', ['linear'], ['zoom'], 1, 1.6, 5, 2.2],
+          'line-opacity': ['get', 'glowOpacity'],
+        },
+      });
+      map.addLayer({
+        id: 'threatlens-targets-outline', type: 'line', source: 'threatlens-targets',
+        layout: { 'line-join': 'round', 'line-cap': 'round' },
+        paint: {
+          'line-color': ['get', 'border'],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.65, 4, 0.85, 8, 1.15],
+          'line-opacity': ['get', 'borderOpacity'],
+        },
+      });
+
+      // OpenCTI's country geometry includes label points (LON/LAT), so labels do
+      // not depend on zoom-0 basemap tiles (which omit the places layer).
+      const labelFeatures = collection.features.flatMap((shape) => {
+        const { NAME, LON, LAT } = shape.properties;
+        if (!NAME || NAME === 'Antarctica'
+          || !Number.isFinite(Number(LON)) || !Number.isFinite(Number(LAT))) return [];
+        const area = shapeArea(shape);
+        return [{
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: [Number(LON), Number(LAT)] },
+          properties: { name: labelName(NAME), area, rank: -area },
+        }];
+      });
+      map.addSource('threatlens-country-labels', {
+        type: 'geojson',
+        data: { type: 'FeatureCollection', features: labelFeatures } as never,
+      });
+      const labelLayout: NonNullable<SymbolLayerSpecification['layout']> = {
+        'text-field': ['get', 'name'],
+        'text-font': ['Roboto Bold'],
+        'text-size': ['interpolate', ['linear'], ['zoom'], 1, 9.5, 4, 12.5, 7, 15],
+        'text-max-width': 8,
+        'text-padding': 3,
+        'symbol-sort-key': ['get', 'rank'],
+      };
+      const labelPaint: NonNullable<SymbolLayerSpecification['paint']> = {
+        'text-color': THREAT_MAP_THEME.label,
+        'text-opacity': THREAT_MAP_THEME.labelOpacity,
+        'text-halo-color': THREAT_MAP_THEME.labelHalo,
+        'text-halo-width': 0.85,
+        'text-halo-blur': 0.25,
+      };
+      // Major countries label the world view; smaller states appear on zoom-in.
+      map.addLayer({
+        id: 'threatlens-country-labels', type: 'symbol', source: 'threatlens-country-labels',
+        filter: ['>=', ['get', 'area'], 12],
+        layout: labelLayout, paint: labelPaint,
+      });
+      map.addLayer({
+        id: 'threatlens-country-labels-minor', type: 'symbol', source: 'threatlens-country-labels',
+        minzoom: 1.5,
+        filter: ['<=', ['get', 'area'], 11],
+        layout: labelLayout, paint: labelPaint,
+      });
       map.on('mouseenter', 'threatlens-targets-fill', () => { map.getCanvas().style.cursor = 'pointer'; });
       map.on('mouseleave', 'threatlens-targets-fill', () => { map.getCanvas().style.cursor = ''; });
       map.on('click', 'threatlens-targets-fill', (event) => {
@@ -254,9 +349,9 @@ export default function ThreatMap({ countries, onCountryClick, height = 440, onB
               <section className="tmap-panel">
                 <h4>Top reported targets <span className="tmap-real-tag">your data</span></h4>
                 <div className="map-rank-key tmap-legend">
-                  <span><em style={{ background: '#fff59d' }} /> low</span>
-                  <span><em style={{ background: '#fb8c00' }} /> med</span>
-                  <span><em style={{ background: '#b71c1c' }} /> high</span>
+                  <span><em style={{ background: THREAT_MAP_THEME.severity.low.border }} /> low</span>
+                  <span><em style={{ background: THREAT_MAP_THEME.severity.medium.border }} /> med</span>
+                  <span><em style={{ background: THREAT_MAP_THEME.severity.high.border }} /> high</span>
                 </div>
                 <ol className="tmap-list">
                   {reportedTop.map((row, index) => (

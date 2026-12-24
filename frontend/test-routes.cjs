@@ -6,6 +6,10 @@ const bundle = buildSync({ entryPoints: ['src/routes.ts'], bundle: true, format:
 const context = { module: {} };
 runInNewContext(bundle.outputFiles[0].text, context);
 const { randomPlace, visibleLand, mapViewport, mapControls } = context.module.exports;
+const themeBundle = buildSync({ entryPoints: ['src/threatMapTheme.ts'], bundle: true, format: 'cjs', write: false });
+const themeContext = { module: {} };
+runInNewContext(themeBundle.outputFiles[0].text, themeContext);
+const { THREAT_MAP_THEME, threatSeverity } = themeContext.module.exports;
 const view = {
   project: ([x, y]) => ({ x, y }),
   queryRenderedFeatures: (box, { layers }) => {
@@ -100,4 +104,16 @@ frameCB();
 assert.equal(calls.resize, 3);
 sameView(calls.jumps.at(-1), mapViewport(1200, 400));
 dispose();
-console.log(`${coords.size} distinct land points across ${countries.size} countries and territories; responsive map viewport passed`);
+assert.equal(THREAT_MAP_THEME.ocean, '#0D1621');
+assert.equal(threatSeverity(78, 78), 'high');
+assert.equal(threatSeverity(19, 78), 'high');
+assert.equal(threatSeverity(18, 78), 'medium');
+assert.equal(threatSeverity(10, 78), 'medium');
+assert.equal(threatSeverity(4, 78), 'low');
+assert.equal(threatSeverity(3, 78), 'neutral');
+assert.equal(threatSeverity(0, 78), 'neutral');
+for (const level of ['high', 'medium', 'low', 'neutral']) {
+  const style = THREAT_MAP_THEME.severity[level];
+  assert(style.fill.startsWith('#') && style.border.startsWith('#'));
+}
+console.log(`${coords.size} distinct land points across ${countries.size} countries and territories; responsive map viewport and threat theme passed`);
