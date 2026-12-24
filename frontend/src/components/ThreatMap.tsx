@@ -179,7 +179,7 @@ export default function ThreatMap({ countries, onCountryClick, height = 440, onB
   return (
     <div
       ref={panel} className="threat-map-experience"
-      style={{ minHeight: typeof height === 'number' ? Math.max(360, height + 88) : 430 }}
+      style={typeof height === 'number' ? { minHeight: Math.max(360, height + 88) } : undefined}
     >
       <div className="tmap-topbar">
         <div className="tmap-live">

@@ -211,19 +211,52 @@ export function animate(map: View, canvas: HTMLCanvasElement, container: HTMLEle
   return () => { map.off('move', invalidate); observer.disconnect(); cancelAnimationFrame(frame); };
 }
 
-// Keep northern land and both ends of the Pacific visible in short cards.
+// Fit the whole world to a rectangular viewport without stretching it. The
+// limiting axis keeps every latitude visible while the map canvas itself fills
+// the entire container, so there are no side bands around the basemap.
+export function mapViewport(width: number, height: number) {
+  const zoom = Math.log2(Math.min(width / 512, height / 340));
+  return { center: [0, 37] as Coord, zoom };
+}
+
 export function mapControls(map: View, container: HTMLElement, panel: HTMLElement, button: HTMLButtonElement) {
   let previous: { center: Coord; zoom: number } | undefined;
-  let expanded = false, disposed = false;
-  function resize() {
-    map.resize();
+  let expanded = false, disposed = false, restorePending = false;
+  let frame = 0, forceNext = false, lastWidth = 0, lastHeight = 0, lastRatio = 0;
+  function apply(force = false) {
+    frame = 0;
+    if (disposed) return;
     const width = container.clientWidth, height = container.clientHeight;
-    if (!width || !height) return;
-    const zoom = Math.log2(Math.min(width / 512, height / 340));
-    map.jumpTo({ center: [0, 37], zoom });
+    const ratio = window.devicePixelRatio || 1;
+    const changed = width !== lastWidth || height !== lastHeight || ratio !== lastRatio;
+    if (!width || !height || (!changed && !force)) return;
+    lastWidth = width;
+    lastHeight = height;
+    lastRatio = ratio;
+    map.resize();
+    if (restorePending && previous && !expanded) {
+      restorePending = false;
+      map.jumpTo(previous);
+    } else {
+      restorePending = false;
+      map.jumpTo(mapViewport(width, height));
+    }
   }
-  const observer = new ResizeObserver(resize);
+  function schedule(force = false) {
+    if (disposed) return;
+    if (force) forceNext = true;
+    if (frame) return;
+    frame = requestAnimationFrame(() => {
+      const forceApply = forceNext;
+      forceNext = false;
+      apply(forceApply);
+    });
+  }
+  const onViewportChange = () => schedule();
+  const observer = new ResizeObserver(onViewportChange);
   observer.observe(container);
+  window.addEventListener('resize', onViewportChange);
+  window.visualViewport?.addEventListener('resize', onViewportChange);
   function sync() {
     if (disposed) return;
     const active = document.fullscreenElement === panel || panel.matches(':popover-open');
@@ -234,12 +267,16 @@ export function mapControls(map: View, container: HTMLElement, panel: HTMLElemen
     button.setAttribute('aria-label', button.title);
     if (!active) {
       panel.removeAttribute('popover');
-      const saved = previous;
+      restorePending = Boolean(previous);
+      // Fullscreen/popover styles settle after the toggle event; restore the
+      // saved camera once the normal widget viewport has been laid out again.
       requestAnimationFrame(() => requestAnimationFrame(() => {
-        if (!disposed && !expanded && saved) { map.resize(); map.jumpTo(saved); }
+        if (!disposed && !expanded && restorePending) schedule(true);
       }));
+    } else {
+      restorePending = false;
+      schedule(true);
     }
-    resize();
   }
   async function toggle() {
     if (document.fullscreenElement === panel) return document.exitFullscreen();
@@ -258,9 +295,12 @@ export function mapControls(map: View, container: HTMLElement, panel: HTMLElemen
   panel.addEventListener('toggle', sync);
   return () => {
     disposed = true;
+    frame = 0;
     observer.disconnect();
     button.removeEventListener('click', toggle);
     document.removeEventListener('fullscreenchange', sync);
     panel.removeEventListener('toggle', sync);
+    window.removeEventListener('resize', onViewportChange);
+    window.visualViewport?.removeEventListener('resize', onViewportChange);
   };
 }
