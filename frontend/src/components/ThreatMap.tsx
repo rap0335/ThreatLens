@@ -59,7 +59,7 @@ function mapStyle(dark: boolean): StyleSpecification {
 interface Props {
   countries: DistItem[];
   onCountryClick: (name: string) => void;
-  height?: number;
+  height?: number | string;
 }
 
 export default function ThreatMap({ countries, onCountryClick, height = 440 }: Props) {

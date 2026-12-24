@@ -28,6 +28,7 @@ import KpiCard from '../components/KpiCard';
 import ThreatMap from '../components/ThreatMap';
 import { areaOption, barOption, donutOption, heatmapOption, roseOption } from '../charts';
 import { formatDate, formatNumber, goExplorer } from '../router';
+import { useTheme } from '../theme';
 
 function newId(): string {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto
@@ -93,6 +94,8 @@ interface WidgetProps {
 }
 
 function ProviderWidget({ provider, overview }: WidgetProps) {
+  const { theme } = useTheme();
+  const dark = theme === 'dark';
   if (provider.kind === 'kpi') {
     const kpi = overview.kpis.find((k) => k.entity_type === provider.entity_type);
     if (!kpi) return <div className="empty-cell">KPI not available for {provider.entity_type}</div>;
@@ -101,14 +104,14 @@ function ProviderWidget({ provider, overview }: WidgetProps) {
   if (provider.kind === 'chart' || provider.kind === 'map') {
     const key = provider.key.replace('chart:', '');
     const height = provider.height || 340;
-    if (key === 'threats') return <EChart option={barOption(overview.threats, '#f59e0b', 'target relationships')} height={height} onClick={(p) => { const n = (p as { name?: string }).name; if (n) goExplorer('intrusion-sets', n); }} />;
-    if (key === 'victims') return <EChart option={barOption(overview.victims, '#8b5cf6', 'targeted victims')} height={height} onClick={(p) => { const n = (p as { name?: string }).name; if (n) goExplorer('reports', n); }} />;
+    if (key === 'threats') return <EChart option={barOption(overview.threats, '#f59e0b', 'target relationships', dark)} height={height} onClick={(p) => { const n = (p as { name?: string }).name; if (n) goExplorer('intrusion-sets', n); }} />;
+    if (key === 'victims') return <EChart option={barOption(overview.victims, '#8b5cf6', 'targeted victims', dark)} height={height} onClick={(p) => { const n = (p as { name?: string }).name; if (n) goExplorer('reports', n); }} />;
     if (key === 'countries') return <ThreatMap countries={overview.countries} height={height} onCountryClick={(name) => goExplorer('countries', name)} />;
-    if (key === 'sectors') return <EChart option={donutOption(overview.sectors, 'targeted victims', 7)} height={height} />;
-    if (key === 'sources') return <EChart option={donutOption(overview.sources, 'reports', 6)} height={height} />;
-    if (key === 'malware') return <EChart option={roseOption(overview.malware, 'relationships')} height={height} onClick={(p) => { const n = (p as { name?: string }).name; if (n) goExplorer('malware', n); }} />;
-    if (key === 'timeline') return <EChart option={areaOption(overview.timeline)} height={height} />;
-    if (key === 'heatmap') return <EChart option={heatmapOption(overview.heatmap)} height={height} />;
+    if (key === 'sectors') return <EChart option={donutOption(overview.sectors, 'targeted victims', 7, dark)} height={height} />;
+    if (key === 'sources') return <EChart option={donutOption(overview.sources, 'reports', 6, dark)} height={height} />;
+    if (key === 'malware') return <EChart option={roseOption(overview.malware, 'relationships', dark)} height={height} onClick={(p) => { const n = (p as { name?: string }).name; if (n) goExplorer('malware', n); }} />;
+    if (key === 'timeline') return <EChart option={areaOption(overview.timeline, dark)} height={height} />;
+    if (key === 'heatmap') return <EChart option={heatmapOption(overview.heatmap, dark)} height={height} />;
     return <div className="empty-cell">Unknown chart provider</div>;
   }
   if (provider.kind === 'list') {
@@ -292,26 +295,31 @@ export default function Dashboards() {
 
       {error && <div className="error-banner"><div><p>{error}</p></div><button className="btn" onClick={() => setError(null)}>Dismiss</button></div>}
 
-      <div className="dash-layout">
-        <aside className="dash-sidebar panel">
-          <div className="dash-sidebar-head"><LayoutDashboard size={15} /> My dashboards</div>
-          <div className="dash-list">
-            {dashboards.map((d) => (
-              <button
-                key={d.id}
-                type="button"
-                className={`dash-item${d.id === selectedId ? ' active' : ''}`}
-                onClick={() => selectDashboard(d.id)}
-              >
-                <span className="dash-item-name">{d.name}</span>
-                <span className="dash-item-meta">{d.widget_count} widget{d.widget_count === 1 ? '' : 's'} · {formatDate(d.updated_at)}</span>
-              </button>
-            ))}
-            {!dashboards.length && <div className="muted pad">No dashboards yet. Create one to get started.</div>}
-          </div>
-        </aside>
+      <div className="dash-switcher panel">
+        <label className="dash-switcher-label" htmlFor="dashboard-select"><LayoutDashboard size={15} /> Dashboard</label>
+        <select
+          id="dashboard-select"
+          className="dash-select"
+          value={selectedId ?? ''}
+          onChange={(event) => selectDashboard(event.target.value)}
+          disabled={!dashboards.length}
+          aria-label="Select dashboard"
+        >
+          {dashboards.map((d) => (
+            <option key={d.id} value={d.id}>
+              {d.name} · {d.widget_count} widget{d.widget_count === 1 ? '' : 's'}
+            </option>
+          ))}
+          {!dashboards.length && <option value="">No dashboards yet</option>}
+        </select>
+        {dashboard && (
+          <span className="dash-switcher-meta">
+            Updated {formatDate(dashboard.updated_at, true)}
+          </span>
+        )}
+      </div>
 
-        <div className="dash-main">
+      <div className="dash-main">
           {!dashboard && (
             <div className="panel empty-dash">
               <LayoutDashboard size={28} />
@@ -385,7 +393,6 @@ export default function Dashboards() {
             </>
           )}
         </div>
-      </div>
 
       {showAdd && (
         <div className="modal-backdrop" onClick={() => setShowAdd(false)}>

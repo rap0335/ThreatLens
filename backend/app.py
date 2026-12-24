@@ -186,6 +186,10 @@ def db() -> sqlite3.Connection:
         "id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT, "
         "widgets_json TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)"
     )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS command_center_layout ("
+        "username TEXT PRIMARY KEY, layout_json TEXT NOT NULL, updated_at TEXT NOT NULL)"
+    )
     return conn
 
 
@@ -254,6 +258,10 @@ class DashboardUpdate(BaseModel):
     widgets: list[dict[str, Any]] | None = None
 
 
+class CommandCenterLayoutUpdate(BaseModel):
+    layout: list[dict[str, Any]] = Field(default_factory=list)
+
+
 def _normalise_widgets(widgets: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
     out = []
     for raw in widgets or []:
@@ -278,6 +286,47 @@ def _dashboard_row(row: sqlite3.Row) -> dict[str, Any]:
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
     }
+
+
+def _normalise_layout(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Bound persisted Command Center grid coordinates to a 12-column grid."""
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for raw in items[:120]:
+        if not isinstance(raw, dict):
+            continue
+        widget_id = str(raw.get("id") or "").strip()[:80]
+        if not widget_id or widget_id in seen:
+            continue
+        try:
+            x = int(raw.get("x", 0))
+            y = int(raw.get("y", 0))
+            w = int(raw.get("w", 4))
+            h = int(raw.get("h", 4))
+        except (TypeError, ValueError):
+            continue
+        w = max(1, min(12, w))
+        h = max(1, min(80, h))
+        x = max(0, min(12 - w, x))
+        y = max(0, min(1000, y))
+        seen.add(widget_id)
+        out.append({"id": widget_id, "x": x, "y": y, "w": w, "h": h})
+    return out
+
+
+def _get_command_center_layout() -> dict[str, Any]:
+    conn = db()
+    try:
+        row = conn.execute(
+            "SELECT layout_json, updated_at FROM command_center_layout WHERE username = ?",
+            (AUTH_USER,),
+        ).fetchone()
+        if not row:
+            return {"layout": [], "updated_at": None}
+        return {"layout": _normalise_layout(json.loads(row["layout_json"])),
+                "updated_at": row["updated_at"]}
+    finally:
+        conn.close()
 
 
 # ------------------------------------------------------------------ API core
@@ -946,6 +995,30 @@ def delete_dashboard(dashboard_id: str) -> JSONResponse:
         return JSONResponse(status_code=204, content=None)
     finally:
         conn.close()
+
+
+@app.get("/api/overview/layout")
+def get_command_center_layout() -> dict[str, Any]:
+    return _get_command_center_layout()
+
+
+@app.put("/api/overview/layout")
+def save_command_center_layout(payload: CommandCenterLayoutUpdate, request: Request) -> dict[str, Any]:
+    _check_origin(request)
+    layout = _normalise_layout(payload.layout)
+    ts = now_iso()
+    conn = db()
+    try:
+        conn.execute(
+            "INSERT INTO command_center_layout (username, layout_json, updated_at) VALUES (?, ?, ?) "
+            "ON CONFLICT(username) DO UPDATE SET layout_json = excluded.layout_json, "
+            "updated_at = excluded.updated_at",
+            (AUTH_USER, json.dumps(layout), ts),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return {"layout": layout, "updated_at": ts}
 
 
 # ------------------------------------------------------------------- local AI

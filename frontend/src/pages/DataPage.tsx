@@ -25,6 +25,7 @@ import type {
 import EChart from '../components/EChart';
 import ChartCard from '../components/ChartCard';
 import { donutOption } from '../charts';
+import { useTheme } from '../theme';
 import { formatDate, formatNumber, goExplorer } from '../router';
 
 interface Props {
@@ -315,6 +316,8 @@ function ProcessingView() {
 }
 
 function SharingView() {
+  const { theme } = useTheme();
+  const dark = theme === 'dark';
   const [data, setData] = useState<DataSharingResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -333,7 +336,7 @@ function SharingView() {
       {error && <ErrorBlock message={error} onRetry={() => void load()} />}
       <div className="two-col sources-cols">
         <ChartCard title="Shared Reports by Author" subtitle="Report-author breakdown; source-filtered drilldown is not available yet">
-          <EChart option={donutOption(data?.authors || [], 'reports', 8)} height={330} />
+          <EChart option={donutOption(data?.authors || [], 'reports', 8, dark)} height={330} />
         </ChartCard>
         <section className="panel table-panel">
           <header className="panel-head">

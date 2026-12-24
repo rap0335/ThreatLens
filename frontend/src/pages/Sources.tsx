@@ -5,6 +5,7 @@ import type { SourcesResponse, XFeedResponse } from '../api';
 import EChart from '../components/EChart';
 import ChartCard from '../components/ChartCard';
 import { donutOption } from '../charts';
+import { useTheme } from '../theme';
 import { entitySlugForLabel, formatDate, formatNumber, goExplorer } from '../router';
 import { navigate } from '../router';
 import XPosts from '../components/XPosts';
@@ -23,6 +24,8 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 export default function Sources() {
+  const { theme } = useTheme();
+  const dark = theme === 'dark';
   const [data, setData] = useState<SourcesResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -179,7 +182,7 @@ export default function Sources() {
 
       <div className="two-col sources-cols">
         <ChartCard title="Report Contribution by Source" subtitle="Reports attributed to each author; chart does not filter records by author">
-          <EChart option={donutOption(data.authors, 'reports', 7)} height={330} />
+          <EChart option={donutOption(data.authors, 'reports', 7, dark)} height={330} />
         </ChartCard>
 
         <section className="panel flow-panel">

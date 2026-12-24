@@ -160,6 +160,14 @@ export interface DashboardWidget {
   span: number;
 }
 
+export interface GridLayoutItem {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export interface Dashboard {
   id: string;
   name: string;
@@ -351,6 +359,11 @@ export const api = {
   dataTrash: () => request<DataTrashResponse>('/api/data/trash'),
   settings: () => request<SettingsResponse>('/api/settings'),
   providers: () => request<Provider[]>('/api/providers'),
+  overviewLayout: () => request<{ layout: GridLayoutItem[]; updated_at: string | null }>('/api/overview/layout'),
+  saveOverviewLayout: (layout: GridLayoutItem[]) =>
+    request<{ layout: GridLayoutItem[]; updated_at: string }>('/api/overview/layout', {
+      method: 'PUT', body: JSON.stringify({ layout }),
+    }),
   dashboards: () => request<DashboardSummary[]>('/api/dashboards'),
   dashboard: (id: string) => request<Dashboard>(`/api/dashboards/${id}`),
   createDashboard: (name: string, description = '') =>
