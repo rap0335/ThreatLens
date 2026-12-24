@@ -34,32 +34,52 @@ def save_state(path: Path, until: dt.date, seen: set[str]) -> None:
 def search_window(page, since: dt.date, until: dt.date, max_scrolls: int) -> list[dict]:
     query = f"from:DarkWebInformer since:{since.isoformat()} until:{until.isoformat()}"
     url = "https://x.com/search?q=" + quote(query) + "&src=typed_query&f=live"
-    response = page.goto(url, wait_until="domcontentloaded", timeout=30000)
-    if not response or response.status >= 400:
-        raise RuntimeError(f"X search returned HTTP {response.status if response else 'no response'}")
-    page.wait_for_timeout(2500)
-    posts: dict[str, dict] = {}
-    stalled = 0
-    for index in range(max_scrolls):
-        body = page.locator("body").inner_text()[:4000].lower()
-        if "rate limit exceeded" in body or "try again later" in body or "something went wrong" in body:
-            raise RuntimeError("X search unavailable or rate-limited; backfill checkpoint retained")
-        before = len(posts)
-        for post in extract_page(page):
-            posts[post["id"]] = post
-        stalled = stalled + 1 if before == len(posts) else 0
-        if stalled >= 10:
-            break
-        page.mouse.wheel(0, 1400)
-        page.wait_for_timeout(1500)
-    if not posts and "no results" not in page.locator("body").inner_text().lower():
-        raise RuntimeError(f"No readable X posts for {since}..{until}; not advancing checkpoint")
-    if index == max_scrolls - 1 and stalled < 10:
-        raise RuntimeError(
-            f"Window {since}..{until} still had posts after {max_scrolls} scrolls; "
-            "reduce --window-days to avoid missing history"
-        )
-    return list(posts.values())
+    blocked: list[bool] = []
+
+    def on_response(resp) -> None:
+        if "/i/api/" not in resp.url or resp.status != 403:
+            return
+        try:
+            if "suspended" in resp.text().lower() or '"code":64' in resp.text():
+                blocked.append(True)
+        except Exception:
+            pass
+
+    page.on("response", on_response)
+    try:
+        response = page.goto(url, wait_until="domcontentloaded", timeout=30000)
+        if not response or response.status >= 400:
+            raise RuntimeError(f"X search returned HTTP {response.status if response else 'no response'}")
+        page.wait_for_timeout(2500)
+        posts: dict[str, dict] = {}
+        stalled = 0
+        for index in range(max_scrolls):
+            body = page.locator("body").inner_text()[:6000].lower()
+            if blocked or "account is suspended" in body or "not permitted to access this feature" in body:
+                raise RuntimeError(
+                    "The X account signed into the dedicated browser profile is suspended; "
+                    "backfill checkpoint retained. Sign in with an active account and rerun."
+                )
+            if "rate limit exceeded" in body or "try again later" in body or "something went wrong" in body:
+                raise RuntimeError("X search unavailable or rate-limited; backfill checkpoint retained")
+            before = len(posts)
+            for post in extract_page(page):
+                posts[post["id"]] = post
+            stalled = stalled + 1 if before == len(posts) else 0
+            if stalled >= 10:
+                break
+            page.mouse.wheel(0, 1400)
+            page.wait_for_timeout(1500)
+        if not posts and "no results" not in page.locator("body").inner_text().lower():
+            raise RuntimeError(f"No readable X posts for {since}..{until}; not advancing checkpoint")
+        if index == max_scrolls - 1 and stalled < 10:
+            raise RuntimeError(
+                f"Window {since}..{until} still had posts after {max_scrolls} scrolls; "
+                "reduce --window-days to avoid missing history"
+            )
+        return list(posts.values())
+    finally:
+        page.remove_listener("response", on_response)
 
 
 def main() -> None:

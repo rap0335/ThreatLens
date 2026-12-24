@@ -46,12 +46,30 @@ def collect(profile: Path, max_posts: int = 80, scrolls: int = 10, headless: boo
         )
         try:
             page = browser.pages[0] if browser.pages else browser.new_page()
+            suspended = []
+
+            def on_response(resp) -> None:
+                if "/i/api/" not in resp.url or resp.status != 403:
+                    return
+                try:
+                    if "suspended" in resp.text().lower() or '"code":64' in resp.text():
+                        suspended.append(True)
+                except Exception:
+                    pass
+
+            page.on("response", on_response)
             response = page.goto(PROFILE_URL, wait_until="domcontentloaded", timeout=30000)
             if response and response.status >= 400:
                 raise RuntimeError(f"X profile returned HTTP {response.status}; not collecting")
             try:
                 page.locator("article[data-testid='tweet']").first.wait_for(timeout=25000)
             except Exception as exc:
+                body = page.locator("body").inner_text().lower()
+                if suspended or "account is suspended" in body or "not permitted to access" in body:
+                    raise RuntimeError(
+                        "The X account signed into the dedicated browser profile is suspended. "
+                        "Sign in with an active account, then rerun collection."
+                    ) from exc
                 raise RuntimeError("No X posts visible. Sign in to the dedicated browser and retry.") from exc
             posts: dict[str, dict] = {}
             if checkpoint and checkpoint.is_file():
