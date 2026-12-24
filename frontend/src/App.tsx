@@ -12,6 +12,8 @@ import {
   LogOut,
   Monitor,
   Moon,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plug,
   SearchCheck,
   Settings2,
@@ -31,6 +33,7 @@ import Assistant from './pages/Assistant';
 import DataPage from './pages/DataPage';
 import SettingsPage from './pages/SettingsPage';
 import Profile from './pages/Profile';
+import XTimeline from './components/XTimeline';
 import { InvestigationsPage, PirPage } from './pages/WorkspacePages';
 import { ENTITY_GROUPS, findEntityTab, navigate, useLocation } from './router';
 import { useTheme } from './theme';
@@ -97,6 +100,15 @@ export default function App({ username, onLogout, onPasswordChanged }: {
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileError, setProfileError] = useState('');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try { return localStorage.getItem('threatlens-sidebar-collapsed') === 'true'; }
+    catch { return false; }
+  });
+
+  useEffect(() => {
+    try { localStorage.setItem('threatlens-sidebar-collapsed', String(sidebarCollapsed)); }
+    catch { /* Storage is optional. */ }
+  }, [sidebarCollapsed]);
 
   useEffect(() => {
     const close = (event: KeyboardEvent) => {
@@ -149,6 +161,7 @@ export default function App({ username, onLogout, onPasswordChanged }: {
   else if (path.startsWith('/dashboards')) page = <Dashboards />;
   else if (path.startsWith('/investigations')) page = <InvestigationsPage />;
   else if (path.startsWith('/pir')) page = <PirPage />;
+  else if (path === '/sources/x/darkwebinformer') page = <div className="page"><XTimeline /></div>;
   else if (path.startsWith('/sources') || path.startsWith('/integrations')) page = <Sources />;
   else if (path.startsWith('/data/')) page = <DataPage path={path} />;
   else if (path.startsWith('/settings/')) page = <SettingsPage path={path} />;
@@ -158,15 +171,25 @@ export default function App({ username, onLogout, onPasswordChanged }: {
   else page = <Overview />;
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
       <aside className="sidebar">
-        <a className="brand" href="/" onClick={(e) => { e.preventDefault(); navigate('/'); }}>
-          <BrandMark />
-          <span className="brand-text">
-            <strong>ThreatLens</strong>
-            <small>CTI Command</small>
-          </span>
-        </a>
+        <div className="sidebar-top">
+          <a className="brand" href="/" aria-label="ThreatLens Command Center"
+            onClick={(e) => { e.preventDefault(); navigate('/'); }}>
+            <BrandMark />
+            <span className="brand-text">
+              <strong>ThreatLens</strong>
+              <small>CTI Command</small>
+            </span>
+          </a>
+          <button type="button" className="sidebar-toggle"
+            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-expanded={!sidebarCollapsed}
+            onClick={() => setSidebarCollapsed((current) => !current)}>
+            {sidebarCollapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+          </button>
+        </div>
 
         <nav className="sidebar-nav" aria-label="Main navigation">
           <div className="nav-section">Workspace</div>

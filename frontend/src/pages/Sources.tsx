@@ -6,6 +6,8 @@ import EChart from '../components/EChart';
 import ChartCard from '../components/ChartCard';
 import { donutOption } from '../charts';
 import { entitySlugForLabel, formatDate, formatNumber, goExplorer } from '../router';
+import { navigate } from '../router';
+import XTimeline from '../components/XTimeline';
 
 const STATUS_LABEL: Record<string, string> = {
   healthy: 'healthy',
@@ -16,6 +18,7 @@ const STATUS_LABEL: Record<string, string> = {
   pending_configuration: 'pending configuration',
   pending_credentials: 'pending credentials',
   unknown: 'unknown',
+  external: 'external embed',
 };
 
 export default function Sources() {
@@ -93,6 +96,8 @@ export default function Sources() {
               </div>
               <div className="integration-tabs" aria-label={`${item.name} tabs`}>
                 {item.tabs.map((tab) => {
+                  if (tab === 'X feed') return <button key={tab} type="button" className="integration-tab"
+                    onClick={() => navigate('/sources/x/darkwebinformer')}>X feed</button>;
                   const slug = entitySlugForLabel(tab);
                   return slug ? (
                     <button key={tab} type="button" className="integration-tab" onClick={() => goExplorer(slug)}>
@@ -108,6 +113,8 @@ export default function Sources() {
           {!integrations.length && <div className="empty-cell">No integrations registered yet.</div>}
         </div>
       </section>
+
+      <XTimeline compact />
 
       <div className="two-col sources-cols">
         <section className="panel">

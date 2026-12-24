@@ -124,6 +124,18 @@ Environment variables:
 | `THREATLENS_DATA_DIR` | `<repo>/data` | SQLite dashboard store directory |
 | `THREATLENS_AUTH_PASSWORD_FILE` | required | Private bootstrap credential (minimum 24 characters); profile password changes replace it with a salted scrypt hash |
 | `THREATLENS_AUTH_USER` | `admin` | Operator account name |
+### DarkWebInformer X feed
+
+The Command Center and Integrations pages display X's free public profile
+timeline widget for `@DarkWebInformer`, with a full view at
+`/sources/x/darkwebinformer`. X supplies the post text and media directly
+to the visitor's browser via its official embed script. No X API credentials,
+server-side crawler, stored post copies, or paid reads are involved. Because
+X can require sign-in, block third-party scripts, or rate-limit public embeds,
+the UI always offers a direct link to the profile. The widget is an external
+display, **not** imported CTI objects, and does not affect source statistics
+or KPIs. A persistent/searchable archive would require a separately
+authorized data source rather than pretending the public embed is a crawler.
 | `OLLAMA_URL` | unset | When set, `/api/ai/chat` proxies to a local-only model |
 | `THREATLENS_AI_MODEL` | `qwen2.5:7b` | Local model name |
 

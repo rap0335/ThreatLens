@@ -621,6 +621,14 @@ def sources() -> dict[str, Any]:
     feed_metrics = _public_feed_metrics()
     coverage = list(o.get("source_coverage") or []) + feed_metrics
     integrations = _integration_rows(connectors, authors, coverage)
+    integrations.append({
+        "key": "x-darkwebinformer", "name": "DarkWebInformer · X",
+        "kind": "External social intelligence", "description":
+        "Public X timeline embed; posts and media are displayed by X, not imported into CTI.",
+        "tabs": ["X feed"], "active": False, "status": "external",
+        "connected": False, "connector_name": None, "last_seen_at": None,
+        "author_reports": 0, "total_records": 0, "object_totals": {},
+    })
     pending = []
     for key, name, match, note_missing in [
         ("misp-server", "MISP Server", "misp_server",
@@ -660,6 +668,7 @@ def sources() -> dict[str, Any]:
 @app.get("/api/integrations")
 def integrations() -> dict[str, Any]:
     return sources()
+
 
 
 @app.get("/api/data/import")

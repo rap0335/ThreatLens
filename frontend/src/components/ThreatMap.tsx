@@ -93,6 +93,8 @@ export default function ThreatMap({ countries, onCountryClick, height = 440 }: P
     }
     map.addControl(new maplibre.NavigationControl({ showCompass: false }), 'top-right');
     map.addControl(new maplibre.AttributionControl({ compact: true }), 'bottom-right');
+    const resizeObserver = new ResizeObserver(() => map.resize());
+    resizeObserver.observe(host.current);
     map.scrollZoom.setWheelZoomRate(2);
     map.on('error', (event) => {
       const err = event.error as Error;
@@ -153,7 +155,7 @@ export default function ThreatMap({ countries, onCountryClick, height = 440 }: P
         if (data) map.getCanvas().title = `${data.displayName}: ${Number(data.value).toLocaleString()} country occurrences`;
       });
     });
-    return () => { released = true; map.remove(); };
+    return () => { released = true; resizeObserver.disconnect(); map.remove(); };
   }, [countries, dark]);
 
   return <div className="threat-map" style={{ height }}>
