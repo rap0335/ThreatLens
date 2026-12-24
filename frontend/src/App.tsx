@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BarChart3,
   Bot,
@@ -9,22 +9,18 @@ import {
   FolderKanban,
   LayoutDashboard,
   LayoutGrid,
-  LogOut,
-  Monitor,
-  Moon,
+  CircleUserRound,
   PanelLeftClose,
   PanelLeftOpen,
   Plug,
   SearchCheck,
   Settings2,
   ShieldAlert,
-  Sun,
   Target,
-  UserRound,
   Wifi,
   WifiOff,
 } from 'lucide-react';
-import { api } from './api';
+import { api, type AccountProfile } from './api';
 import Overview from './pages/Overview';
 import Explorer from './pages/Explorer';
 import Dashboards from './pages/Dashboards';
@@ -93,13 +89,27 @@ export default function App({ username, onLogout, onPasswordChanged }: {
   onLogout: () => Promise<void>;
   onPasswordChanged: () => void;
 }) {
-  const { preference, setPreference } = useTheme();
+  const { setPreference } = useTheme();
   const loc = useLocation();
   const path = loc.split('?')[0] || '/';
   const [online, setOnline] = useState<boolean | null>(null);
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileError, setProfileError] = useState('');
+  const [profile, setProfile] = useState<AccountProfile | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const account = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    let active = true;
+    api.profile().then(value => {
+      if (!active) return;
+      setProfile(value);
+      if (value.theme) setPreference(value.theme);
+    }).catch(() => { if (active) setLoadError(true); });
+    return () => { active = false; };
+  }, [setPreference]);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try { return localStorage.getItem('threatlens-sidebar-collapsed') === 'true'; }
     catch { return false; }
@@ -110,18 +120,31 @@ export default function App({ username, onLogout, onPasswordChanged }: {
     catch { /* Storage is optional. */ }
   }, [sidebarCollapsed]);
 
+  useEffect(() => { setProfileOpen(false); }, [loc]);
   useEffect(() => {
-    const close = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setProfileOpen(false);
+    if (!profileOpen) return;
+    const outside = (event: Event) => {
+      if (!account.current?.contains(event.target as Node)) setProfileOpen(false);
     };
-    window.addEventListener('keydown', close);
-    return () => window.removeEventListener('keydown', close);
-  }, []);
+    const close = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { setProfileOpen(false); trigger.current?.focus(); }
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('focusin', outside);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('focusin', outside);
+      document.removeEventListener('keydown', close);
+    };
+  }, [profileOpen]);
 
   async function signOut() {
+    if (signingOut) return;
+    setSigningOut(true);
     setProfileError('');
     try { await onLogout(); }
-    catch { setProfileError('Could not log out. Check your connection and retry.'); }
+    catch { setSigningOut(false); setProfileError('Could not log out. Check your connection and retry.'); }
   }
 
   useEffect(() => {
@@ -166,8 +189,11 @@ export default function App({ username, onLogout, onPasswordChanged }: {
   else if (path.startsWith('/data/')) page = <DataPage path={path} />;
   else if (path.startsWith('/settings/')) page = <SettingsPage path={path} />;
   else if (path.startsWith('/assistant')) page = <Assistant />;
-  else if (path === '/profile') page = <Profile username={username} onLogout={signOut}
-    onPasswordChanged={onPasswordChanged} logoutError={profileError} />;
+  else if (path === '/profile') page = profile
+    ? <Profile username={username} profile={profile} onUpdate={changes =>
+        setProfile(current => current && ({ ...current, ...changes }))} onPasswordChanged={onPasswordChanged} />
+    : loadError ? <div role="alert">Unable to load profile. <button className="btn" onClick={() => location.reload()}>Retry</button></div>
+    : <p>Loading profile…</p>;
   else page = <Overview />;
 
   return (
@@ -298,49 +324,28 @@ export default function App({ username, onLogout, onPasswordChanged }: {
           </button>
         </nav>
 
-        <div className="sidebar-footer">
-          <div className="profile-control">
+      </aside>
+      <div className="workspace">
+        <header className="account-bar">
+          <div className={`connection ${online === false ? 'offline' : ''}`}>
+            {online === false ? <WifiOff size={14} /> : <Wifi size={14} />}
+            {online === null ? 'Connecting…' : online ? 'Data core connected' : 'Data core unreachable'}
+          </div>
+          <div className="profile-control" ref={account}>
+            <button ref={trigger} className="profile-trigger" type="button" aria-expanded={profileOpen}
+              title={username} aria-label="Open profile menu" onClick={() => setProfileOpen(!profileOpen)}>
+              <CircleUserRound size={21} />
+            </button>
             {profileOpen && <div className="profile-menu">
-              <div className="profile-menu-head"><UserRound size={20} /><div><strong>{username}</strong>
-                <small>ThreatLens administrator</small></div></div>
-              <button type="button" onClick={() => { setProfileOpen(false); navigate('/profile'); }}>
-                <UserRound size={16} /> My profile</button>
-              <div className="profile-menu-label">Appearance</div>
-              <div className="profile-theme-options" role="radiogroup" aria-label="Appearance">
-                {([
-                  ['light', 'Light', Sun],
-                  ['dark', 'Dark', Moon],
-                  ['system', 'System', Monitor],
-                ] as const).map(([value, label, Icon]) =>
-                  <button type="button" role="radio" aria-checked={preference === value}
-                    className={preference === value ? 'selected' : ''}
-                    key={value} onClick={() => setPreference(value)}>
-                    <Icon size={15} /> {label}
-                  </button>)}
-              </div>
-              <button type="button" onClick={() => void signOut()}>
-                <LogOut size={16} /> Log out</button>
+              <button type="button" onClick={() => { setProfileOpen(false); navigate('/profile'); }}>Profile</button>
+              <button type="button" disabled={signingOut} onClick={() => void signOut()}>
+                {signingOut ? 'Signing out…' : 'Logout'}</button>
               {profileError && <p role="alert">{profileError}</p>}
             </div>}
-            <button className="profile-trigger" type="button" aria-expanded={profileOpen}
-              aria-label="Open profile menu" onClick={() => setProfileOpen(!profileOpen)}>
-              <span className="profile-avatar"><UserRound size={16} /></span>
-              <span><strong>{username}</strong><small>Profile & appearance</small></span>
-              <ChevronDown size={15} />
-            </button>
           </div>
-          <div className={`core-status ${online === false ? 'offline' : ''}`}>
-            {online === false ? <WifiOff size={14} /> : <Wifi size={14} />}
-            <div>
-              <strong>{online === false ? 'Data core unreachable' : 'Data core connected'}</strong>
-              <span>ThreatLens Control API</span>
-            </div>
-          </div>
-          <div className="sidebar-version">v0.2 · full portal tab parity</div>
-        </div>
-      </aside>
-
-      <main className="main-content">{page}</main>
+        </header>
+        <main className="main-content">{page}</main>
+      </div>
     </div>
   );
 }

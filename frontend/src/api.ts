@@ -316,7 +316,14 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+export type ProfileDetails = { first_name: string; last_name: string; email: string; description: string };
+export type AccountProfile = ProfileDetails & { theme: 'light' | 'dark' | 'system' | null };
+
 export const api = {
+  profile: () => request<AccountProfile>('/api/profile'),
+  saveProfile: (details: ProfileDetails) => request('/api/profile', { method: 'PUT', body: JSON.stringify(details) }),
+  saveTheme: (theme: NonNullable<AccountProfile['theme']>) =>
+    request('/api/profile/theme', { method: 'PUT', body: JSON.stringify({ theme }) }),
   xFeed: (limit = 50, offset = 0) =>
     request<XFeedResponse>(`/api/x/darkwebinformer?limit=${limit}&offset=${offset}`),
   xSources: () => request<Omit<XFeedResponse, 'posts' | 'last_new_count'>[]>('/api/x/sources'),

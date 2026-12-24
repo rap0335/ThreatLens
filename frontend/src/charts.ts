@@ -263,67 +263,6 @@ export function donutOption(items: DistItem[], valueLabel = 'Events', maxSlices 
   } as EChartsOption;
 }
 
-export function roseOption(items: DistItem[], valueLabel = 'Relationships', dark = false): EChartsOption {
-  const theme = chartTheme(dark);
-  const rows = compactSlices(items, 8);
-  const total = rows.reduce((sum, row) => sum + row.value, 0);
-  return {
-    color: theme.palette,
-    tooltip: {
-      trigger: 'item',
-      ...tooltipBase(theme),
-      formatter: (p: unknown) => {
-        const x = p as { name: string; value: number; color?: string };
-        return `<div style="font-weight:700;margin-bottom:4px">${dot(x.color)}${escapeHtml(x.name)}</div>`
-          + `<b>${Number(x.value).toLocaleString()}</b> ${valueLabel} · ${percent(Number(x.value), total)}%`;
-      },
-    },
-    legend: {
-      ...legendBase(theme),
-      formatter: (name: string) => (name.length > 18 ? `${name.slice(0, 17)}…` : name),
-    },
-    series: [
-      {
-        name: valueLabel,
-        type: 'pie',
-        roseType: 'radius',
-        radius: ['18%', '74%'],
-        center: ['50%', '43%'],
-        startAngle: 90,
-        minAngle: 3,
-        itemStyle: {
-          borderRadius: 7,
-          borderColor: theme.border,
-          borderWidth: 2.5,
-          opacity: 0.92,
-          shadowColor: 'rgba(2,8,23,.22)',
-          shadowBlur: 8,
-        },
-        label: {
-          show: true,
-          position: 'inside',
-          formatter: (p: unknown) => {
-            const slice = p as { percent: number };
-            return slice.percent >= 7 ? `${Math.round(slice.percent)}%` : '';
-          },
-          color: '#ffffff',
-          fontSize: 10.5,
-          fontWeight: 800,
-          textBorderColor: 'rgba(15,23,42,.55)',
-          textBorderWidth: 2,
-        },
-        labelLine: { show: false },
-        emphasis: {
-          scale: true,
-          scaleSize: 8,
-          itemStyle: { opacity: 1, borderWidth: 3, shadowBlur: 18, shadowColor: 'rgba(236,72,153,.40)' },
-        },
-        data: rows.map((row) => ({ name: row.name, value: row.value })),
-      },
-    ],
-  } as EChartsOption;
-}
-
 export function areaOption(points: TimelinePoint[], dark = false): EChartsOption {
   const theme = chartTheme(dark);
   return {

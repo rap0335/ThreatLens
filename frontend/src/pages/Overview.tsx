@@ -9,7 +9,8 @@ import ThreatMap from '../components/ThreatMap';
 import WidgetGrid from '../components/WidgetGrid';
 import XPosts from '../components/XPosts';
 import XMoreSources from '../components/XMoreSources';
-import { areaOption, barOption, donutOption, heatmapOption, roseOption } from '../charts';
+import { areaOption, barOption, donutOption, heatmapOption } from '../charts';
+import RadialChart from '../components/RadialChart';
 import { formatDate, formatNumber, goExplorer, navigate } from '../router';
 import { useTheme } from '../theme';
 
@@ -154,9 +155,7 @@ export default function Overview() {
     return {
       threats: barOption(data.threats, '#f59e0b', 'target relationships', dark),
       victims: barOption(data.victims, '#8b5cf6', 'targeted victims', dark),
-      sectors: donutOption(data.sectors, 'targeted victims', 7, dark),
       sources: donutOption(data.sources, 'reports', 6, dark),
-      malware: roseOption(data.malware, 'relationships', dark),
       timeline: areaOption(data.timeline, dark),
       heatmap: heatmapOption(data.heatmap, dark),
     };
@@ -321,11 +320,8 @@ export default function Overview() {
       </ChartCard>;
     }
     if (id === 'chart-sectors') {
-      return <ChartCard title="Most Targeted Sectors" subtitle="Share of targeted victims by sector · click a slice to drill down" className="span-12">
-        <EChart option={chartOptions.sectors} height="100%" onClick={(p) => {
-          const name = (p as { name?: string })?.name;
-          if (name && name !== 'Other') goExplorer('sectors', name);
-        }} />
+      return <ChartCard title="Most Targeted Sectors" className="span-12 radial-card">
+        <RadialChart items={data.sectors} kind="sectors" />
       </ChartCard>;
     }
     if (id === 'chart-sources') {
@@ -334,8 +330,8 @@ export default function Overview() {
       </ChartCard>;
     }
     if (id === 'chart-malware') {
-      return <ChartCard title="Most Active Malware" subtitle="Malware families used by threat actors · click a slice" className="span-12">
-        <EChart option={chartOptions.malware} height="100%" onClick={clickBar('malware')} />
+      return <ChartCard title="Most Active Malware" className="span-12 radial-card">
+        <RadialChart items={data.malware} kind="malware" />
       </ChartCard>;
     }
     if (id === 'chart-timeline') {

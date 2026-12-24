@@ -16,7 +16,7 @@ import urllib.error
 import urllib.request
 import uuid
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
@@ -190,6 +190,12 @@ def db() -> sqlite3.Connection:
         "CREATE TABLE IF NOT EXISTS command_center_layout ("
         "username TEXT PRIMARY KEY, layout_json TEXT NOT NULL, updated_at TEXT NOT NULL)"
     )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS account_profiles ("
+        "username TEXT PRIMARY KEY, first_name TEXT NOT NULL DEFAULT '', "
+        "last_name TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '', "
+        "description TEXT NOT NULL DEFAULT '', theme TEXT)"
+    )
     return conn
 
 
@@ -330,6 +336,64 @@ def _get_command_center_layout() -> dict[str, Any]:
 
 
 # ------------------------------------------------------------------ API core
+class ProfileDetails(BaseModel):
+    first_name: str = Field(max_length=80)
+    last_name: str = Field(max_length=80)
+    email: str = Field(max_length=254, pattern=r"^$|^[^@\s]+@[^@\s]+$")
+    description: str = Field(max_length=1000)
+
+
+class ThemeUpdate(BaseModel):
+    theme: Literal["system", "light", "dark"]
+
+
+@app.get("/api/profile")
+def get_profile() -> dict[str, Any]:
+    conn = db()
+    try:
+        row = conn.execute(
+            "SELECT first_name,last_name,email,description,theme FROM account_profiles WHERE username=?",
+            (AUTH_USER,),
+        ).fetchone()
+        return dict(row) if row else dict(first_name="", last_name="", email="", description="", theme=None)
+    finally:
+        conn.close()
+
+
+@app.put("/api/profile")
+def update_profile(payload: ProfileDetails, request: Request) -> dict[str, bool]:
+    _check_origin(request)
+    conn = db()
+    try:
+        with conn:
+            conn.execute(
+                "INSERT INTO account_profiles(username,first_name,last_name,email,description) VALUES(?,?,?,?,?) "
+                "ON CONFLICT(username) DO UPDATE SET first_name=excluded.first_name,last_name=excluded.last_name,"
+                "email=excluded.email,description=excluded.description",
+                (AUTH_USER, payload.first_name.strip(), payload.last_name.strip(),
+                 payload.email.strip(), payload.description.strip()),
+            )
+        return {"saved": True}
+    finally:
+        conn.close()
+
+
+@app.put("/api/profile/theme")
+def update_theme(payload: ThemeUpdate, request: Request) -> dict[str, bool]:
+    _check_origin(request)
+    conn = db()
+    try:
+        with conn:
+            conn.execute(
+                "INSERT INTO account_profiles(username,theme) VALUES(?,?) "
+                "ON CONFLICT(username) DO UPDATE SET theme=excluded.theme",
+                (AUTH_USER, payload.theme),
+            )
+        return {"saved": True}
+    finally:
+        conn.close()
+
+
 @app.get("/api/auth/session")
 def auth_session(request: Request) -> dict[str, Any]:
     authenticated = auth.valid(request.cookies.get(COOKIE_NAME))

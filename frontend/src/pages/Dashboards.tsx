@@ -26,7 +26,8 @@ import type {
 import EChart from '../components/EChart';
 import KpiCard from '../components/KpiCard';
 import ThreatMap from '../components/ThreatMap';
-import { areaOption, barOption, donutOption, heatmapOption, roseOption } from '../charts';
+import { areaOption, barOption, donutOption, heatmapOption } from '../charts';
+import RadialChart from '../components/RadialChart';
 import { formatDate, formatNumber, goExplorer } from '../router';
 import { useTheme } from '../theme';
 
@@ -107,9 +108,8 @@ function ProviderWidget({ provider, overview }: WidgetProps) {
     if (key === 'threats') return <EChart option={barOption(overview.threats, '#f59e0b', 'target relationships', dark)} height={height} onClick={(p) => { const n = (p as { name?: string }).name; if (n) goExplorer('intrusion-sets', n); }} />;
     if (key === 'victims') return <EChart option={barOption(overview.victims, '#8b5cf6', 'targeted victims', dark)} height={height} onClick={(p) => { const n = (p as { name?: string }).name; if (n) goExplorer('reports', n); }} />;
     if (key === 'countries') return <ThreatMap countries={overview.countries} height={height} onCountryClick={(name) => goExplorer('countries', name)} />;
-    if (key === 'sectors') return <EChart option={donutOption(overview.sectors, 'targeted victims', 7, dark)} height={height} />;
+    if (key === 'sectors' || key === 'malware') return <RadialChart items={overview[key]} kind={key} height={height} />;
     if (key === 'sources') return <EChart option={donutOption(overview.sources, 'reports', 6, dark)} height={height} />;
-    if (key === 'malware') return <EChart option={roseOption(overview.malware, 'relationships', dark)} height={height} onClick={(p) => { const n = (p as { name?: string }).name; if (n) goExplorer('malware', n); }} />;
     if (key === 'timeline') return <EChart option={areaOption(overview.timeline, dark)} height={height} />;
     if (key === 'heatmap') return <EChart option={heatmapOption(overview.heatmap, dark)} height={height} />;
     return <div className="empty-cell">Unknown chart provider</div>;
