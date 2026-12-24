@@ -126,16 +126,26 @@ Environment variables:
 | `THREATLENS_AUTH_USER` | `admin` | Operator account name |
 ### DarkWebInformer X feed
 
-The Command Center and Integrations pages display X's free public profile
-timeline widget for `@DarkWebInformer`, with a full view at
-`/sources/x/darkwebinformer`. X supplies the post text and media directly
-to the visitor's browser via its official embed script. No X API credentials,
-server-side crawler, stored post copies, or paid reads are involved. Because
-X can require sign-in, block third-party scripts, or rate-limit public embeds,
-the UI always offers a direct link to the profile. The widget is an external
-display, **not** imported CTI objects, and does not affect source statistics
-or KPIs. A persistent/searchable archive would require a separately
-authorized data source rather than pretending the public embed is a crawler.
+The Command Center and Integrations pages display collected post text and
+media previews for `@DarkWebInformer`, with a full view at
+`/sources/x/darkwebinformer`. Collection requires a dedicated, user-authorized
+signed-in browser profile on the machine running
+`scripts/collect_darkwebinformer.py`. It uses the visible account timeline,
+not the paid X API or an embedded iframe. A successful run emits JSON, which
+`backend/x_posts.py import <json-file>` deduplicates into the private SQLite
+database. On the current Windows workstation, the dedicated profile is in
+`%LOCALAPPDATA%\ThreatLens\x-browser` and the
+`ThreatLens-DarkWebInformer` scheduled task runs
+`scripts/run_darkwebinformer.cmd` every 15 minutes while that user is signed
+in. The wrapper uses the existing SSH connection to import only extracted
+JSON to the VM; browser credentials/cookies never leave the workstation.
+If the workstation is offline or X ends the session, the last saved posts
+remain visible and the feed turns **refresh overdue** after one hour. Check
+`%LOCALAPPDATA%\ThreatLens\collector.log` and sign in again in the dedicated
+profile when needed. Media URLs are constrained to X's
+media CDN; video posters link to the original post. Collected post counts
+remain separate from OpenCTI object totals and KPIs. Do not copy account
+passwords or browser cookies into the repository or chat.
 | `OLLAMA_URL` | unset | When set, `/api/ai/chat` proxies to a local-only model |
 | `THREATLENS_AI_MODEL` | `qwen2.5:7b` | Local model name |
 

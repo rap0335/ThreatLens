@@ -131,6 +131,7 @@ export interface IntegrationRow {
   author_reports: number;
   total_records: number;
   object_totals: Record<string, number>;
+  external_posts?: number;
 }
 
 export interface Provider {
@@ -191,6 +192,22 @@ export interface SourcesResponse {
   integrations?: IntegrationRow[];
   feed_metrics?: SourceCoverage[];
   generated_at: string;
+}
+
+export interface XFeedResponse {
+  account: string;
+  profile_url: string;
+  status: 'collected' | 'stale' | 'awaiting_browser_session';
+  count: number;
+  last_checked_at: number | null;
+  last_new_count: number;
+  posts: {
+    id: string;
+    text: string;
+    created_at: string | null;
+    url: string;
+    media: { type: string; url: string; alt: string }[];
+  }[];
 }
 
 export interface DataImportResponse {
@@ -288,6 +305,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  xFeed: () => request<XFeedResponse>('/api/x/darkwebinformer'),
   session: () => request<{ authenticated: boolean; username: string | null }>('/api/auth/session'),
   login: (username: string, password: string) =>
     request<{ authenticated: boolean; username: string }>('/api/auth/login', {

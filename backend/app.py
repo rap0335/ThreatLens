@@ -25,6 +25,7 @@ from pydantic import BaseModel, Field
 
 from opencti import OpenCTIClient, OpenCTIError
 from auth import COOKIE_NAME, SESSION_SECONDS, SessionAuth
+from x_posts import feed as x_feed
 
 APP_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.environ.get("THREATLENS_DATA_DIR", str(APP_DIR / "data")))
@@ -621,13 +622,16 @@ def sources() -> dict[str, Any]:
     feed_metrics = _public_feed_metrics()
     coverage = list(o.get("source_coverage") or []) + feed_metrics
     integrations = _integration_rows(connectors, authors, coverage)
+    x_status = x_feed(DB_PATH)
     integrations.append({
         "key": "x-darkwebinformer", "name": "DarkWebInformer · X",
         "kind": "External social intelligence", "description":
-        "Public X timeline embed; posts and media are displayed by X, not imported into CTI.",
-        "tabs": ["X feed"], "active": False, "status": "external",
-        "connected": False, "connector_name": None, "last_seen_at": None,
+        "Collected account posts and media from an authorized browser; kept separate from OpenCTI objects.",
+        "tabs": ["X feed"], "active": x_status["status"] == "collected",
+        "status": "external" if x_status["status"] == "collected" else x_status["status"],
+        "connected": bool(x_status["last_checked_at"]), "connector_name": None, "last_seen_at": None,
         "author_reports": 0, "total_records": 0, "object_totals": {},
+        "external_posts": x_status["count"],
     })
     pending = []
     for key, name, match, note_missing in [
@@ -668,6 +672,11 @@ def sources() -> dict[str, Any]:
 @app.get("/api/integrations")
 def integrations() -> dict[str, Any]:
     return sources()
+
+
+@app.get("/api/x/darkwebinformer")
+def darkwebinformer() -> dict[str, Any]:
+    return x_feed(DB_PATH)
 
 
 

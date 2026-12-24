@@ -7,7 +7,7 @@ import ChartCard from '../components/ChartCard';
 import { donutOption } from '../charts';
 import { entitySlugForLabel, formatDate, formatNumber, goExplorer } from '../router';
 import { navigate } from '../router';
-import XTimeline from '../components/XTimeline';
+import XPosts from '../components/XPosts';
 
 const STATUS_LABEL: Record<string, string> = {
   healthy: 'healthy',
@@ -18,7 +18,8 @@ const STATUS_LABEL: Record<string, string> = {
   pending_configuration: 'pending configuration',
   pending_credentials: 'pending credentials',
   unknown: 'unknown',
-  external: 'external embed',
+  external: 'browser-collected',
+  stale: 'refresh overdue',
 };
 
 export default function Sources() {
@@ -86,7 +87,9 @@ export default function Sources() {
               </div>
               <p className="integration-desc">{item.description}</p>
                <div className="integration-meta">
-                 <span className="integration-total">{formatNumber(item.total_records)} total record(s)</span>
+                  <span className="integration-total">{item.key === 'x-darkwebinformer'
+                    ? `${formatNumber(item.external_posts || 0)} collected posts · not CTI objects`
+                    : `${formatNumber(item.total_records)} total record(s)`}</span>
                  {Object.entries(item.object_totals || {}).filter(([, value]) => value > 0).slice(0, 5).map(([key, value]) => (
                    <span key={key}>{formatNumber(value)} {objectLabel(key)}</span>
                  ))}
@@ -114,7 +117,7 @@ export default function Sources() {
         </div>
       </section>
 
-      <XTimeline compact />
+      <XPosts compact />
 
       <div className="two-col sources-cols">
         <section className="panel">

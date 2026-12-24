@@ -33,7 +33,7 @@ import Assistant from './pages/Assistant';
 import DataPage from './pages/DataPage';
 import SettingsPage from './pages/SettingsPage';
 import Profile from './pages/Profile';
-import XTimeline from './components/XTimeline';
+import XPosts from './components/XPosts';
 import { InvestigationsPage, PirPage } from './pages/WorkspacePages';
 import { ENTITY_GROUPS, findEntityTab, navigate, useLocation } from './router';
 import { useTheme } from './theme';
@@ -161,7 +161,7 @@ export default function App({ username, onLogout, onPasswordChanged }: {
   else if (path.startsWith('/dashboards')) page = <Dashboards />;
   else if (path.startsWith('/investigations')) page = <InvestigationsPage />;
   else if (path.startsWith('/pir')) page = <PirPage />;
-  else if (path === '/sources/x/darkwebinformer') page = <div className="page"><XTimeline /></div>;
+  else if (path === '/sources/x/darkwebinformer') page = <div className="page"><XPosts /></div>;
   else if (path.startsWith('/sources') || path.startsWith('/integrations')) page = <Sources />;
   else if (path.startsWith('/data/')) page = <DataPage path={path} />;
   else if (path.startsWith('/settings/')) page = <SettingsPage path={path} />;
