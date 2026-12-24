@@ -6,12 +6,27 @@ import { formatDate, navigate } from '../router';
 export default function XPosts({ compact = false }: { compact?: boolean }) {
   const [feed, setFeed] = useState<XFeedResponse | null>(null);
   const [error, setError] = useState('');
+  const [loadingMore, setLoadingMore] = useState(false);
   useEffect(() => {
     let active = true;
-    api.xFeed().then((data) => { if (active) setFeed(data); })
+    api.xFeed(compact ? 3 : 50).then((data) => { if (active) setFeed(data); })
       .catch(() => { if (active) setError('Unable to load collected X posts.'); });
     return () => { active = false; };
-  }, []);
+  }, [compact]);
+
+  async function loadMore() {
+    if (!feed || loadingMore) return;
+    setLoadingMore(true);
+    setError('');
+    try {
+      const next = await api.xFeed(50, feed.posts.length);
+      setFeed({ ...next, posts: [...feed.posts, ...next.posts] });
+    } catch {
+      setError('Could not load older posts. Please retry.');
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   return <section className="panel x-post-feed" aria-label="DarkWebInformer collected posts">
     <header className="panel-head">
@@ -36,7 +51,7 @@ export default function XPosts({ compact = false }: { compact?: boolean }) {
           No posts collected yet. The signed-in browser collector must complete its first successful run.
         </p>}
         <div className="x-posts">
-          {feed.posts.slice(0, compact ? 3 : 50).map((post) => <article className="x-post" key={post.id}>
+          {feed.posts.map((post) => <article className="x-post" key={post.id}>
             <div className="x-post-meta"><strong>@{feed.account}</strong><span>{formatDate(post.created_at, true)}</span>
               <a href={post.url} target="_blank" rel="noopener noreferrer" aria-label="View original post"><ExternalLink size={14} /></a></div>
             <p>{post.text}</p>
@@ -51,6 +66,9 @@ export default function XPosts({ compact = false }: { compact?: boolean }) {
             </div>}
           </article>)}
         </div>
+        {!compact && feed.posts.length < feed.count &&
+          <button type="button" className="btn" onClick={() => void loadMore()}
+            disabled={loadingMore}>{loadingMore ? 'Loading…' : 'Load older posts'}</button>}
       </>}
     </div>
   </section>;

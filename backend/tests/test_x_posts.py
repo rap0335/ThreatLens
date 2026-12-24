@@ -31,6 +31,16 @@ class XPostsTests(unittest.TestCase):
     def test_rejects_untrusted_ids(self):
         self.assertIsNone(clean_post({"id": "123/bad", "text": "bad"}))
 
+    def test_paginated_history(self):
+        with tempfile.TemporaryDirectory() as directory:
+            db = Path(directory) / "posts.db"
+            result = import_posts(db, [{"id": str(i), "text": f"post {i}"} for i in range(1, 221)])
+            self.assertEqual(result["new"], 220)
+            page = feed(db, limit=50, offset=100)
+            self.assertEqual(page["count"], 220)
+            self.assertEqual(len(page["posts"]), 50)
+            self.assertEqual(page["posts"][0]["id"], "120")
+
 
 if __name__ == "__main__":
     unittest.main()

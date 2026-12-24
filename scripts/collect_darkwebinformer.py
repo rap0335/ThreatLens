@@ -37,7 +37,8 @@ def extract_page(page) -> list[dict]:
     )
 
 
-def collect(profile: Path, max_posts: int = 80, scrolls: int = 10, headless: bool = False) -> list[dict]:
+def collect(profile: Path, max_posts: int = 80, scrolls: int = 10, headless: bool = False,
+            checkpoint: Path | None = None) -> list[dict]:
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch_persistent_context(
             str(profile), executable_path=r"C:\Program Files\Google\Chrome\Application\chrome.exe",
@@ -53,13 +54,26 @@ def collect(profile: Path, max_posts: int = 80, scrolls: int = 10, headless: boo
             except Exception as exc:
                 raise RuntimeError("No X posts visible. Sign in to the dedicated browser and retry.") from exc
             posts: dict[str, dict] = {}
-            for _ in range(scrolls):
+            if checkpoint and checkpoint.is_file():
+                posts = {post["id"]: post for post in json.loads(checkpoint.read_text(encoding="utf-8"))}
+            stalled = 0
+            for index in range(scrolls):
+                before = len(posts)
                 for post in extract_page(page):
                     posts[post["id"]] = post
                 if len(posts) >= max_posts:
                     break
+                stalled = stalled + 1 if len(posts) == before else 0
+                if stalled >= 12:
+                    print(f"Timeline stopped yielding posts after {index + 1} scrolls", flush=True)
+                    break
+                if checkpoint and index % 20 == 0 and posts:
+                    checkpoint.write_text(json.dumps(list(posts.values()), ensure_ascii=False), encoding="utf-8")
+                    print(f"scroll={index + 1} unique_posts={len(posts)}", flush=True)
                 page.mouse.wheel(0, 1400)
                 page.wait_for_timeout(1500)
+            if checkpoint and posts:
+                checkpoint.write_text(json.dumps(list(posts.values()), ensure_ascii=False), encoding="utf-8")
             return sorted(posts.values(), key=lambda post: int(post["id"]), reverse=True)[:max_posts]
         finally:
             browser.close()
@@ -70,8 +84,12 @@ def main() -> None:
     parser.add_argument("--profile", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--headless", action="store_true")
+    parser.add_argument("--max-posts", type=int, default=80)
+    parser.add_argument("--scrolls", type=int, default=10)
+    parser.add_argument("--checkpoint", type=Path)
     args = parser.parse_args()
-    posts = collect(args.profile, headless=args.headless)
+    posts = collect(args.profile, max_posts=args.max_posts, scrolls=args.scrolls,
+                    headless=args.headless, checkpoint=args.checkpoint)
     if not posts:
         raise SystemExit("No posts collected; existing records unchanged")
     args.output.write_text(json.dumps(posts, ensure_ascii=False), encoding="utf-8")

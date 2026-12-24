@@ -88,6 +88,7 @@ export interface CatalogTab {
   label: string;
   type: string;
   count: number;
+  offset: number;
 }
 
 export interface CatalogGroup {
@@ -305,7 +306,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  xFeed: () => request<XFeedResponse>('/api/x/darkwebinformer'),
+  xFeed: (limit = 50, offset = 0) =>
+    request<XFeedResponse>(`/api/x/darkwebinformer?limit=${limit}&offset=${offset}`),
   session: () => request<{ authenticated: boolean; username: string | null }>('/api/auth/session'),
   login: (username: string, password: string) =>
     request<{ authenticated: boolean; username: string }>('/api/auth/login', {

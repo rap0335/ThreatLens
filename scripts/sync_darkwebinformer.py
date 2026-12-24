@@ -6,6 +6,7 @@ This does not copy passwords or cookies to the VM.
 from __future__ import annotations
 
 import argparse
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -18,16 +19,22 @@ REMOTE_HOST = "infosec"
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--profile", type=Path, required=True)
+    parser.add_argument("--profile", type=Path)
+    parser.add_argument("--input", type=Path, help="Import a completed collector JSON file without opening X")
     parser.add_argument("--headless", action="store_true")
     args = parser.parse_args()
+    if not args.input and not args.profile:
+        parser.error("--profile or --input is required")
     with tempfile.TemporaryDirectory(prefix="threatlens-x-") as directory:
         output = Path(directory) / "posts.json"
-        command = [sys.executable, str(SCRIPT), "--profile", str(args.profile),
-                   "--output", str(output)]
-        if args.headless:
-            command.append("--headless")
-        subprocess.run(command, check=True)
+        if args.input:
+            shutil.copyfile(args.input, output)
+        else:
+            command = [sys.executable, str(SCRIPT), "--profile", str(args.profile),
+                       "--output", str(output)]
+            if args.headless:
+                command.append("--headless")
+            subprocess.run(command, check=True)
         subprocess.run(["scp", "-o", "BatchMode=yes", str(output),
                         f"{REMOTE_HOST}:{REMOTE_FILE}"], check=True)
         try:

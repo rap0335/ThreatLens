@@ -675,8 +675,9 @@ def integrations() -> dict[str, Any]:
 
 
 @app.get("/api/x/darkwebinformer")
-def darkwebinformer() -> dict[str, Any]:
-    return x_feed(DB_PATH)
+def darkwebinformer(limit: int = Query(50, ge=1, le=100),
+                    offset: int = Query(0, ge=0, le=100000)) -> dict[str, Any]:
+    return x_feed(DB_PATH, limit, offset)
 
 
 

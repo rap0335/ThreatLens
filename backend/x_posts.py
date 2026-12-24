@@ -74,8 +74,8 @@ def clean_post(raw: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def import_posts(database: Path, payload: list[dict[str, Any]]) -> dict[str, int]:
-    if not isinstance(payload, list) or len(payload) > 200:
-        raise ValueError("Expected at most 200 collected posts")
+    if not isinstance(payload, list) or len(payload) > 6000:
+        raise ValueError("Expected at most 6000 collected posts")
     now = int(time.time())
     count = 0
     with connect(database) as conn:
@@ -107,12 +107,12 @@ def import_posts(database: Path, payload: list[dict[str, Any]]) -> dict[str, int
     return {"new": count}
 
 
-def feed(database: Path, limit: int = 50) -> dict[str, Any]:
+def feed(database: Path, limit: int = 50, offset: int = 0) -> dict[str, Any]:
     with connect(database) as conn:
         rows = conn.execute(
             "SELECT id,text,created_at,media_json,collected_at FROM x_collected_posts "
-            "WHERE account=? ORDER BY CAST(id AS INTEGER) DESC LIMIT ?",
-            (ACCOUNT, min(max(limit, 1), 100)),
+            "WHERE account=? ORDER BY CAST(id AS INTEGER) DESC LIMIT ? OFFSET ?",
+            (ACCOUNT, min(max(limit, 1), 100), max(offset, 0)),
         ).fetchall()
         state = conn.execute(
             "SELECT last_checked_at,last_new_count FROM x_collection_state WHERE account=?", (ACCOUNT,)
@@ -122,7 +122,7 @@ def feed(database: Path, limit: int = 50) -> dict[str, Any]:
     status = ("awaiting_browser_session" if not state else
               "stale" if int(time.time()) - checked_at > 60 * 60 else "collected")
     return {
-        "account": ACCOUNT, "profile_url": PROFILE, "count": total,
+        "account": ACCOUNT, "profile_url": PROFILE, "count": total, "offset": offset,
         "last_checked_at": checked_at,
         "last_new_count": state["last_new_count"] if state else 0,
         "status": status,

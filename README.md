@@ -146,6 +146,16 @@ profile when needed. Media URLs are constrained to X's
 media CDN; video posters link to the original post. Collected post counts
 remain separate from OpenCTI object totals and KPIs. Do not copy account
 passwords or browser cookies into the repository or chat.
+
+For deeper history, pause `ThreatLens-DarkWebInformer` (both jobs use the same
+Chrome profile) and run `scripts/backfill_darkwebinformer.py --profile
+%LOCALAPPDATA%\ThreatLens\x-browser --checkpoint
+%LOCALAPPDATA%\ThreatLens\backfill-search-state.json --target 5000
+--oldest-date 2024-01-01`. The backfill walks overlapping signed-in X search
+date windows, imports each completed window, and persists its position for
+safe resume. It stops rather than inventing records if X rate-limits or
+restricts search. Re-enable the 15-minute refresh task after the history pass.
+The portal loads older records 50 at a time.
 | `OLLAMA_URL` | unset | When set, `/api/ai/chat` proxies to a local-only model |
 | `THREATLENS_AI_MODEL` | `qwen2.5:7b` | Local model name |
 
