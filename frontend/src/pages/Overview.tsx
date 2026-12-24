@@ -9,7 +9,7 @@ import ThreatMap from '../components/ThreatMap';
 import WidgetGrid from '../components/WidgetGrid';
 import XPosts from '../components/XPosts';
 import XMoreSources from '../components/XMoreSources';
-import { areaOption, barOption, donutOption, heatmapOption, mapColor, roseOption } from '../charts';
+import { areaOption, barOption, donutOption, heatmapOption, roseOption } from '../charts';
 import { formatDate, formatNumber, goExplorer, navigate } from '../router';
 import { useTheme } from '../theme';
 
@@ -202,8 +202,6 @@ export default function Overview() {
   const sourceCoverage = data.source_coverage || [];
   const feedMetrics = data.feed_metrics || [];
   const maxSource = Math.max(1, ...sourceCoverage.map((s) => s.value));
-  const maxCountry = Math.max(1, ...data.countries.map((c) => c.value));
-  const topCountries = data.countries.slice(0, 10);
   const formatObjectType = (key: string) => key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
   const renderWidget = (id: string) => {
@@ -304,41 +302,17 @@ export default function Overview() {
       </ChartCard>;
     }
     if (id === 'chart-map') {
-      return <ChartCard title="World Threat Map · Targeted Countries" subtitle={`${data.countries.length} countries across the unified data layer · graduated intensity map · click a country to open its location record`} className="span-12 map-card">
-        <div className="map-layout">
-          <div className="map-canvas">
-            <ThreatMap countries={data.countries} height="100%" onCountryClick={(name) => goExplorer('countries', name)} />
-          </div>
-          <div className="map-rank-wrap" aria-label="Top targeted countries">
-            <div className="map-rank-head">
-              <span>Top targeted countries</span>
-              <span className="map-rank-key"><em style={{ background: '#fff59d' }} /> low <em style={{ background: '#fb8c00' }} /> med <em style={{ background: '#b71c1c' }} /> high</span>
-            </div>
-            <ol className="map-rank">
-              {topCountries.map((c, i) => (
-                <li key={c.name}>
-                  <button
-                    type="button"
-                    className="map-rank-row"
-                    title={`${c.name}: ${c.value.toLocaleString()} targeted victims — open country record`}
-                    onClick={() => goExplorer('countries', c.name)}
-                  >
-                    <span className="map-rank-num">{i + 1}</span>
-                    <span className="map-rank-name">{c.name}</span>
-                    <span className="map-rank-bar">
-                      <span style={{ width: `${Math.max(5, (c.value / maxCountry) * 100)}%`, background: mapColor(c.value, maxCountry) }} />
-                    </span>
-                    <span className="map-rank-val">{c.value.toLocaleString()}</span>
-                  </button>
-                </li>
-              ))}
-              {!topCountries.length && <li className="map-rank-empty">No country targeting data yet.</li>}
-            </ol>
-            <button className="link-btn map-rank-more" onClick={() => goExplorer('countries')}>
-              Browse all countries <ChevronRight size={13} />
-            </button>
-          </div>
-        </div>
+      return <ChartCard
+        title="World Threat Map · Simulated Live Attacks"
+        subtitle={`Simulated attack flows & stats are decorative and independent of your data · ${data.countries.length} reported countries across the unified data layer · click a country to open its location record`}
+        className="span-12 map-card"
+      >
+        <ThreatMap
+          countries={data.countries}
+          height="100%"
+          onCountryClick={(name) => goExplorer('countries', name)}
+          onBrowseAll={() => goExplorer('countries')}
+        />
       </ChartCard>;
     }
     if (id === 'chart-sectors') {
