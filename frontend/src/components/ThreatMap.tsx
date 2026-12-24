@@ -66,7 +66,7 @@ interface Props {
 }
 
 /* ------------------------------------------------------------------ */
-/* Simulated activity data (fixed, decorative, independent of data)    */
+/* Simulated activity data (random, decorative, independent of data)   */
 /* ------------------------------------------------------------------ */
 
 interface FlowHub {
@@ -79,78 +79,138 @@ const hub = (name: string, iso: string, lng: number, lat: number): FlowHub => ({
   name, iso, coord: [lng, lat],
 });
 
-const ORIGINS = {
-  RU: hub('Russia', 'RU', 37.62, 55.75),
-  CN: hub('China', 'CN', 116.40, 39.90),
-  IR: hub('Iran', 'IR', 51.39, 35.69),
-  KP: hub('North Korea', 'KP', 125.75, 39.03),
-  BR: hub('Brazil', 'BR', -46.63, -23.55),
-  VN: hub('Vietnam', 'VN', 105.85, 21.03),
-  IN: hub('India', 'IN', 77.21, 28.61),
-};
+// Global pool of possible simulated attacker/victim locations. Every animated
+// route picks new random endpoints from this list whenever it respawns.
+const FLOW_HUBS: FlowHub[] = [
+  hub('Russia', 'RU', 37.62, 55.75),
+  hub('China', 'CN', 116.40, 39.90),
+  hub('Iran', 'IR', 51.39, 35.69),
+  hub('North Korea', 'KP', 125.75, 39.03),
+  hub('Brazil', 'BR', -46.63, -23.55),
+  hub('Vietnam', 'VN', 105.85, 21.03),
+  hub('India', 'IN', 77.21, 28.61),
+  hub('United States', 'US', -77.04, 38.90),
+  hub('United States (West)', 'US', -118.24, 34.05),
+  hub('United Kingdom', 'GB', -0.13, 51.51),
+  hub('Germany', 'DE', 13.40, 52.52),
+  hub('France', 'FR', 2.35, 48.86),
+  hub('Japan', 'JP', 139.69, 35.68),
+  hub('Australia', 'AU', 151.21, -33.87),
+  hub('South Korea', 'KR', 126.98, 37.57),
+  hub('Singapore', 'SG', 103.82, 1.35),
+  hub('Canada', 'CA', -79.38, 43.65),
+  hub('Netherlands', 'NL', 4.90, 52.37),
+  hub('UAE', 'AE', 55.27, 25.20),
+  hub('Italy', 'IT', 12.50, 41.90),
+  hub('Taiwan', 'TW', 121.56, 25.03),
+  hub('Saudi Arabia', 'SA', 46.72, 24.71),
+  hub('South Africa', 'ZA', 28.05, -26.20),
+  hub('Ukraine', 'UA', 30.52, 50.45),
+  hub('Poland', 'PL', 21.01, 52.23),
+  hub('Turkey', 'TR', 32.85, 39.93),
+  hub('Israel', 'IL', 34.78, 32.08),
+  hub('Egypt', 'EG', 31.24, 30.04),
+  hub('Nigeria', 'NG', 3.38, 6.52),
+  hub('Kenya', 'KE', 36.82, -1.29),
+  hub('Argentina', 'AR', -58.38, -34.60),
+  hub('Mexico', 'MX', -99.13, 19.43),
+  hub('Colombia', 'CO', -74.07, 4.71),
+  hub('Chile', 'CL', -70.67, -33.45),
+  hub('Spain', 'ES', -3.70, 40.42),
+  hub('Sweden', 'SE', 18.07, 59.33),
+  hub('Norway', 'NO', 10.75, 59.91),
+  hub('Finland', 'FI', 24.94, 60.17),
+  hub('Switzerland', 'CH', 7.45, 46.95),
+  hub('Austria', 'AT', 16.37, 48.21),
+  hub('Belgium', 'BE', 4.35, 50.85),
+  hub('Portugal', 'PT', -9.14, 38.72),
+  hub('Greece', 'GR', 23.73, 37.98),
+  hub('Romania', 'RO', 26.10, 44.43),
+  hub('Czechia', 'CZ', 14.44, 50.08),
+  hub('Indonesia', 'ID', 106.85, -6.21),
+  hub('Philippines', 'PH', 120.98, 14.60),
+  hub('Thailand', 'TH', 100.50, 13.76),
+  hub('Malaysia', 'MY', 101.69, 3.14),
+  hub('Pakistan', 'PK', 73.05, 33.68),
+  hub('Bangladesh', 'BD', 90.41, 23.81),
+  hub('Kazakhstan', 'KZ', 71.43, 51.13),
+  hub('New Zealand', 'NZ', 174.78, -41.29),
+  hub('Ireland', 'IE', -6.26, 53.35),
+  hub('Denmark', 'DK', 12.57, 55.68),
+  hub('Hungary', 'HU', 19.04, 47.50),
+  hub('Morocco', 'MA', -6.84, 34.02),
+  hub('Ethiopia', 'ET', 38.75, 9.03),
+  hub('Ghana', 'GH', -0.19, 5.60),
+  hub('Peru', 'PE', -77.04, -12.05),
+  hub('Venezuela', 'VE', -66.90, 10.48),
+];
 
-const TARGETS = {
-  US: hub('United States', 'US', -77.04, 38.90),
-  GB: hub('United Kingdom', 'GB', -0.13, 51.51),
-  DE: hub('Germany', 'DE', 13.40, 52.52),
-  FR: hub('France', 'FR', 2.35, 48.86),
-  JP: hub('Japan', 'JP', 139.69, 35.68),
-  AU: hub('Australia', 'AU', 151.21, -33.87),
-  KR: hub('South Korea', 'KR', 126.98, 37.57),
-  SG: hub('Singapore', 'SG', 103.82, 1.35),
-  CA: hub('Canada', 'CA', -79.38, 43.65),
-  NL: hub('Netherlands', 'NL', 4.90, 52.37),
-  AE: hub('UAE', 'AE', 55.27, 25.20),
-  IN: hub('India', 'IN', 77.21, 28.61),
-  IT: hub('Italy', 'IT', 12.50, 41.90),
-  TW: hub('Taiwan', 'TW', 121.56, 25.03),
-  SA: hub('Saudi Arabia', 'SA', 46.72, 24.71),
-  ZA: hub('South Africa', 'ZA', 28.05, -26.20),
-};
-
-interface SimulatedFlow {
-  from: FlowHub;
-  to: FlowHub;
-  color: string;
-  curve: number;
-  speed: number;
-  phase: number;
-  vector: string;
-}
+const HUB_BY_ISO: Record<string, FlowHub> = Object.fromEntries(
+  FLOW_HUBS.map((entry) => [entry.iso, entry]),
+);
 
 const RED = '#ff2d55';
 const ORANGE = '#ff7a18';
 const AMBER = '#ffa11a';
 const GOLD = '#ffd23f';
 
-const SIMULATED_FLOWS: SimulatedFlow[] = [
-  { from: ORIGINS.RU, to: TARGETS.US, color: RED, curve: 0.22, speed: 0.000105, phase: 0.05, vector: 'Ransomware' },
-  { from: ORIGINS.CN, to: TARGETS.JP, color: ORANGE, curve: 0.30, speed: 0.000140, phase: 0.34, vector: 'Exploitation' },
-  { from: ORIGINS.KP, to: TARGETS.GB, color: GOLD, curve: 0.20, speed: 0.000090, phase: 0.60, vector: 'Phishing' },
-  { from: ORIGINS.IR, to: TARGETS.DE, color: AMBER, curve: 0.24, speed: 0.000125, phase: 0.82, vector: 'Credential theft' },
-  { from: ORIGINS.RU, to: TARGETS.FR, color: GOLD, curve: 0.22, speed: 0.000130, phase: 0.20, vector: 'DDoS' },
-  { from: ORIGINS.CN, to: TARGETS.CA, color: RED, curve: 0.18, speed: 0.000110, phase: 0.48, vector: 'Botnet' },
-  { from: ORIGINS.IR, to: TARGETS.IN, color: ORANGE, curve: 0.32, speed: 0.000150, phase: 0.72, vector: 'Web exploit' },
-  { from: ORIGINS.RU, to: TARGETS.AU, color: RED, curve: 0.16, speed: 0.000090, phase: 0.38, vector: 'Ransomware' },
-  { from: ORIGINS.CN, to: TARGETS.SG, color: GOLD, curve: 0.30, speed: 0.000155, phase: 0.12, vector: 'Malware' },
-  { from: ORIGINS.IR, to: TARGETS.AE, color: RED, curve: 0.28, speed: 0.000135, phase: 0.92, vector: 'Phishing' },
-  { from: ORIGINS.BR, to: TARGETS.US, color: ORANGE, curve: 0.24, speed: 0.000115, phase: 0.00, vector: 'Banking trojan' },
-  { from: ORIGINS.VN, to: TARGETS.AU, color: AMBER, curve: 0.24, speed: 0.000130, phase: 0.26, vector: 'Credential theft' },
-  { from: ORIGINS.KP, to: TARGETS.KR, color: RED, curve: 0.34, speed: 0.000160, phase: 0.55, vector: 'Espionage' },
-  { from: ORIGINS.RU, to: TARGETS.DE, color: ORANGE, curve: 0.20, speed: 0.000118, phase: 0.68, vector: 'Exploitation' },
-  { from: ORIGINS.CN, to: TARGETS.TW, color: GOLD, curve: 0.32, speed: 0.000150, phase: 0.14, vector: 'DDoS' },
-  { from: ORIGINS.IN, to: TARGETS.US, color: AMBER, curve: 0.18, speed: 0.000100, phase: 0.44, vector: 'Scam infrastructure' },
-  { from: ORIGINS.IR, to: TARGETS.SA, color: RED, curve: 0.30, speed: 0.000145, phase: 0.78, vector: 'Wiper malware' },
-  { from: ORIGINS.RU, to: TARGETS.IT, color: GOLD, curve: 0.24, speed: 0.000122, phase: 0.30, vector: 'Phishing' },
-  { from: ORIGINS.BR, to: TARGETS.GB, color: ORANGE, curve: 0.20, speed: 0.000108, phase: 0.86, vector: 'DDoS' },
-  { from: ORIGINS.VN, to: TARGETS.JP, color: RED, curve: 0.28, speed: 0.000138, phase: 0.08, vector: 'Ransomware' },
-  { from: ORIGINS.KP, to: TARGETS.US, color: ORANGE, curve: 0.16, speed: 0.000095, phase: 0.50, vector: 'Crypto theft' },
-  { from: ORIGINS.CN, to: TARGETS.NL, color: AMBER, curve: 0.22, speed: 0.000128, phase: 0.64, vector: 'Exploitation' },
-  { from: ORIGINS.IR, to: TARGETS.ZA, color: GOLD, curve: 0.22, speed: 0.000115, phase: 0.18, vector: 'Botnet' },
-  { from: ORIGINS.RU, to: TARGETS.KR, color: RED, curve: 0.20, speed: 0.000120, phase: 0.74, vector: 'Supply chain' },
-  { from: ORIGINS.VN, to: TARGETS.IN, color: ORANGE, curve: 0.26, speed: 0.000142, phase: 0.40, vector: 'Phishing' },
-  { from: ORIGINS.IN, to: TARGETS.GB, color: AMBER, curve: 0.24, speed: 0.000112, phase: 0.96, vector: 'Credential theft' },
+const FLOW_COLORS = [RED, '#ff4d2e', ORANGE, AMBER, GOLD, '#ffe27a'];
+const STAT_COLORS = [RED, ORANGE, AMBER, GOLD, '#ff5a36', '#ffc94d'];
+const ATTACK_VECTOR_NAMES = [
+  'Ransomware', 'Phishing', 'Exploitation', 'DDoS', 'Botnet',
+  'Credential theft', 'Malware', 'Web exploit', 'Espionage',
 ];
+
+const ACTIVE_FLOW_COUNT = 18;
+
+interface ActiveFlow {
+  id: number;
+  from: FlowHub;
+  to: FlowHub;
+  color: string;
+  curve: number;
+  duration: number;
+  start: number;
+  phase: number;
+  vector: string;
+}
+
+interface FlowEngine {
+  flows: ActiveFlow[];
+  nextId: number;
+}
+
+function pick<T>(list: readonly T[]): T {
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+function makeFlow(id: number, start: number): ActiveFlow {
+  let from = pick(FLOW_HUBS);
+  let to = pick(FLOW_HUBS);
+  for (let guard = 0; guard < 20 && to.iso === from.iso; guard += 1) to = pick(FLOW_HUBS);
+  return {
+    id,
+    from,
+    to,
+    color: pick(FLOW_COLORS),
+    curve: 0.14 + Math.random() * 0.2,
+    duration: 4500 + Math.random() * 5200,
+    start,
+    phase: Math.random(),
+    vector: pick(ATTACK_VECTOR_NAMES),
+  };
+}
+
+function createFlowEngine(now: number): FlowEngine {
+  const flows: ActiveFlow[] = [];
+  for (let i = 0; i < ACTIVE_FLOW_COUNT; i += 1) {
+    const flow = makeFlow(i, now);
+    // Stagger initial routes mid-flight so the map is busy immediately.
+    flow.start = now - Math.random() * flow.duration * 0.9;
+    flows.push(flow);
+  }
+  return { flows, nextId: ACTIVE_FLOW_COUNT };
+}
 
 interface StatRow {
   name: string;
@@ -159,23 +219,25 @@ interface StatRow {
   color: string;
 }
 
-const SIM_ATTACKERS: StatRow[] = [
-  { name: 'Russia', iso: 'RU', value: 34820, color: RED },
-  { name: 'China', iso: 'CN', value: 28940, color: ORANGE },
-  { name: 'Iran', iso: 'IR', value: 18410, color: AMBER },
-  { name: 'North Korea', iso: 'KP', value: 12650, color: GOLD },
-  { name: 'Brazil', iso: 'BR', value: 8940, color: ORANGE },
-  { name: 'Vietnam', iso: 'VN', value: 6320, color: GOLD },
-];
+function seedCounts(): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const entry of FLOW_HUBS) {
+    counts[entry.iso] = (counts[entry.iso] || 0) + 900 + Math.floor(Math.random() * 5200);
+  }
+  return counts;
+}
 
-const SIM_TARGETS: StatRow[] = [
-  { name: 'United States', iso: 'US', value: 42650, color: RED },
-  { name: 'United Kingdom', iso: 'GB', value: 18240, color: ORANGE },
-  { name: 'Germany', iso: 'DE', value: 14790, color: AMBER },
-  { name: 'Japan', iso: 'JP', value: 11320, color: GOLD },
-  { name: 'Australia', iso: 'AU', value: 8920, color: ORANGE },
-  { name: 'France', iso: 'FR', value: 7410, color: GOLD },
-];
+function topRows(counts: Record<string, number>, limit: number): StatRow[] {
+  return Object.entries(counts)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, limit)
+    .map(([iso, value], index) => ({
+      name: HUB_BY_ISO[iso]?.name || iso,
+      iso,
+      value,
+      color: STAT_COLORS[index % STAT_COLORS.length],
+    }));
+}
 
 const SIM_VECTORS = [
   { name: 'Ransomware', pct: 31, color: RED },
@@ -236,13 +298,18 @@ function traceCurve(ctx: CanvasRenderingContext2D, p0: Point2D, control: Point2D
 }
 
 function drawSimulatedFlows(ctx: CanvasRenderingContext2D, map: maplibre.Map,
-  width: number, height: number, elapsed: number): void {
+  width: number, height: number, flows: ActiveFlow[], now: number): void {
   ctx.clearRect(0, 0, width, height);
   if (width < 2 || height < 2) return;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  for (const flow of SIMULATED_FLOWS) {
+  for (const flow of flows) {
+    const rawT = (now - flow.start) / flow.duration;
+    const t = Math.max(0, Math.min(1, rawT));
+    const fade = Math.min(1, t / 0.08) * Math.min(1, Math.max(0, (1 - t) / 0.1));
+    if (fade <= 0.01) continue;
+
     const a = map.project(flow.from.coord);
     const b = map.project(flow.to.coord);
     const p0 = { x: a.x, y: a.y };
@@ -258,7 +325,7 @@ function drawSimulatedFlows(ctx: CanvasRenderingContext2D, map: maplibre.Map,
     let ny = dx;
     if (ny > 0) { nx = -nx; ny = -ny; }
     const normalLength = Math.hypot(nx, ny) || 1;
-    const curveHeight = Math.min(200, Math.max(22, chord * flow.curve));
+    const curveHeight = Math.min(200, Math.max(20, chord * flow.curve));
     const control = {
       x: (p0.x + p1.x) / 2 + (nx / normalLength) * curveHeight,
       y: (p0.y + p1.y) / 2 + (ny / normalLength) * curveHeight,
@@ -267,6 +334,7 @@ function drawSimulatedFlows(ctx: CanvasRenderingContext2D, map: maplibre.Map,
     // Neon base arc with a wide halo and a bright inner rail.
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = fade;
     traceCurve(ctx, p0, control, p1, 0, 1, 28);
     ctx.strokeStyle = rgba(flow.color, 0.12);
     ctx.lineWidth = 8;
@@ -279,20 +347,18 @@ function drawSimulatedFlows(ctx: CanvasRenderingContext2D, map: maplibre.Map,
     ctx.stroke();
     // Travelling dashed sparks along the whole route.
     ctx.setLineDash([2.5, 24]);
-    ctx.lineDashOffset = -((elapsed * 0.05 + flow.phase * 80) % 26.5);
+    ctx.lineDashOffset = -((now * 0.05 + flow.phase * 80) % 26.5);
     ctx.strokeStyle = rgba(flow.color, 0.88);
     ctx.lineWidth = 2.8;
     ctx.shadowBlur = 14;
     ctx.stroke();
     ctx.restore();
 
-    // Two directional comets per route for continuous motion.
-    for (let comet = 0; comet < 2; comet += 1) {
-      const flowT = (elapsed * flow.speed + flow.phase + comet * 0.5) % 1;
-      if (flowT <= 0.004) continue;
-      const tailT = Math.max(0, flowT - 0.3);
+    // Directional comet: tail fades out behind a bright leading head.
+    if (t > 0.004) {
+      const tailT = Math.max(0, t - 0.3);
       const tailPoint = quadraticPoint(p0, control, p1, tailT);
-      const headPoint = quadraticPoint(p0, control, p1, flowT);
+      const headPoint = quadraticPoint(p0, control, p1, t);
       const gradient = ctx.createLinearGradient(tailPoint.x, tailPoint.y, headPoint.x, headPoint.y);
       gradient.addColorStop(0, rgba(flow.color, 0));
       gradient.addColorStop(0.35, rgba(flow.color, 0.32));
@@ -302,7 +368,8 @@ function drawSimulatedFlows(ctx: CanvasRenderingContext2D, map: maplibre.Map,
 
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      traceCurve(ctx, p0, control, p1, tailT, flowT, 24);
+      ctx.globalAlpha = Math.min(1, t / 0.05);
+      traceCurve(ctx, p0, control, p1, tailT, t, 24);
       ctx.strokeStyle = gradient;
       ctx.lineWidth = 3.6;
       ctx.shadowColor = flow.color;
@@ -312,10 +379,11 @@ function drawSimulatedFlows(ctx: CanvasRenderingContext2D, map: maplibre.Map,
 
       // Trailing sparks reinforce the direction of travel.
       for (let i = 0; i < 3; i += 1) {
-        const t = flowT - 0.32 - i * 0.055;
-        if (t <= 0) break;
-        const point = quadraticPoint(p0, control, p1, t);
+        const sparkT = t - 0.32 - i * 0.055;
+        if (sparkT <= 0) break;
+        const point = quadraticPoint(p0, control, p1, sparkT);
         ctx.save();
+        ctx.globalAlpha = Math.min(1, t / 0.05);
         ctx.fillStyle = rgba(flow.color, 0.62 - i * 0.16);
         ctx.shadowColor = flow.color;
         ctx.shadowBlur = 10;
@@ -327,6 +395,7 @@ function drawSimulatedFlows(ctx: CanvasRenderingContext2D, map: maplibre.Map,
 
       // Hot leading head with a soft halo.
       ctx.save();
+      ctx.globalAlpha = Math.min(1, t / 0.05);
       const halo = ctx.createRadialGradient(headPoint.x, headPoint.y, 0, headPoint.x, headPoint.y, 15);
       halo.addColorStop(0, 'rgba(255, 252, 235, 0.98)');
       halo.addColorStop(0.28, rgba(flow.color, 0.9));
@@ -342,31 +411,37 @@ function drawSimulatedFlows(ctx: CanvasRenderingContext2D, map: maplibre.Map,
       ctx.restore();
     }
 
-    // Pulsing origin marker.
-    const originPulse = (elapsed * 0.0011 + flow.phase) % 1;
-    ctx.save();
-    ctx.strokeStyle = rgba(flow.color, (1 - originPulse) * 0.55);
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.arc(p0.x, p0.y, 3 + originPulse * 10, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = flow.color;
-    ctx.shadowColor = flow.color;
-    ctx.shadowBlur = 12;
-    ctx.beginPath();
-    ctx.arc(p0.x, p0.y, 2.8, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255, 252, 235, 0.9)';
-    ctx.beginPath();
-    ctx.arc(p0.x, p0.y, 1, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    // Pulsing origin marker while the attack launches.
+    if (t < 0.4) {
+      const originFade = 1 - t / 0.4;
+      const originPulse = (now * 0.0011 + flow.phase) % 1;
+      ctx.save();
+      ctx.globalAlpha = originFade;
+      ctx.strokeStyle = rgba(flow.color, (1 - originPulse) * 0.6);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(p0.x, p0.y, 3 + originPulse * 12, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = flow.color;
+      ctx.shadowColor = flow.color;
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.arc(p0.x, p0.y, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 252, 235, 0.9)';
+      ctx.beginPath();
+      ctx.arc(p0.x, p0.y, 1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
 
     // Pulsing destination marker: two expanding rings, impact flash, glowing core.
+    const destFade = Math.min(1, t / 0.02) * Math.min(1, Math.max(0, (1 - t) / 0.06));
     for (let ring = 0; ring < 2; ring += 1) {
-      const pulse = (elapsed * 0.00082 + flow.phase + ring * 0.5) % 1;
+      const pulse = (now * 0.00082 + flow.phase + ring * 0.5) % 1;
       const radius = 5 + pulse * 23;
       ctx.save();
+      ctx.globalAlpha = destFade;
       ctx.strokeStyle = rgba(flow.color, (1 - pulse) * 0.85);
       ctx.lineWidth = 1.8;
       ctx.shadowColor = flow.color;
@@ -376,21 +451,21 @@ function drawSimulatedFlows(ctx: CanvasRenderingContext2D, map: maplibre.Map,
       ctx.stroke();
       ctx.restore();
     }
-    const impact = (elapsed * 0.0011 + flow.phase + 0.08) % 1;
-    if (impact < 0.2) {
-      const k = impact / 0.2;
+    if (t > 0.86) {
+      const k = (t - 0.86) / 0.14;
       ctx.save();
-      const flash = ctx.createRadialGradient(p1.x, p1.y, 0, p1.x, p1.y, 16 + k * 26);
-      flash.addColorStop(0, rgba(flow.color, (1 - k) * 0.65));
+      const flash = ctx.createRadialGradient(p1.x, p1.y, 0, p1.x, p1.y, 18 + k * 28);
+      flash.addColorStop(0, rgba(flow.color, (1 - k) * 0.7));
       flash.addColorStop(1, rgba(flow.color, 0));
       ctx.fillStyle = flash;
       ctx.beginPath();
-      ctx.arc(p1.x, p1.y, 16 + k * 26, 0, Math.PI * 2);
+      ctx.arc(p1.x, p1.y, 18 + k * 28, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
-    const breath = 4.6 + Math.sin(elapsed * 0.005 + flow.phase * Math.PI * 2) * 1.1;
+    const breath = 4.6 + Math.sin(now * 0.005 + flow.phase * Math.PI * 2) * 1.1;
     ctx.save();
+    ctx.globalAlpha = destFade;
     const core = ctx.createRadialGradient(p1.x, p1.y, 0, p1.x, p1.y, breath * 3.2);
     core.addColorStop(0, '#fffbea');
     core.addColorStop(0.3, rgba(flow.color, 0.92));
@@ -415,26 +490,59 @@ export default function ThreatMap({ countries, onCountryClick, height = 440, onB
   const host = useRef<HTMLDivElement>(null);
   const overlay = useRef<HTMLCanvasElement>(null);
   const click = useRef(onCountryClick);
+  const flowEngine = useRef<FlowEngine | null>(null);
   const [error, setError] = useState('');
   const [tab, setTab] = useState<'simulated' | 'reported'>('simulated');
   const [totalAttacks, setTotalAttacks] = useState(() => 1284930 + Math.floor(Math.random() * 900));
   const [perSecond, setPerSecond] = useState(126);
   const [feed, setFeed] = useState<FeedEvent[]>(INITIAL_FEED);
+  const [stats, setStats] = useState(() => ({ attackers: seedCounts(), targets: seedCounts() }));
   const feedIndex = useRef(0);
   click.current = onCountryClick;
 
   const total = countries.reduce((sum, country) => sum + country.value, 0);
 
-  // Simulated live counters and ticker (purely decorative, never derived from data).
+  // Simulated live counters, stats and ticker (purely decorative, never derived
+  // from real data). Stats follow random endpoints of the active animated routes.
   useEffect(() => {
     const counter = window.setInterval(() => {
       setTotalAttacks((value) => value + 5 + Math.floor(Math.random() * 17));
       setPerSecond(118 + Math.floor(Math.random() * 48));
     }, 260);
+    const statsTimer = window.setInterval(() => {
+      const flows = flowEngine.current?.flows;
+      if (!flows || !flows.length) return;
+      const flow = pick(flows);
+      setStats((previous) => {
+        const attackers = {
+          ...previous.attackers,
+          [flow.from.iso]: (previous.attackers[flow.from.iso] || 0) + 25 + Math.floor(Math.random() * 110),
+        };
+        const targets = {
+          ...previous.targets,
+          [flow.to.iso]: (previous.targets[flow.to.iso] || 0) + 30 + Math.floor(Math.random() * 140),
+        };
+        // Keep the visible leaderboards ticking while all 61 locations still
+        // accumulate activity from random routes.
+        const topAttackers = topRows(previous.attackers, 6);
+        const topTargets = topRows(previous.targets, 6);
+        if (topAttackers.length) {
+          const leader = pick(topAttackers);
+          attackers[leader.iso] += 18 + Math.floor(Math.random() * 52);
+        }
+        if (topTargets.length) {
+          const leader = pick(topTargets);
+          targets[leader.iso] += 22 + Math.floor(Math.random() * 58);
+        }
+        return { attackers, targets };
+      });
+    }, 800);
     const feeder = window.setInterval(() => {
+      const flows = flowEngine.current?.flows;
+      if (!flows || !flows.length) return;
+      const flow = pick(flows);
       const index = feedIndex.current;
       feedIndex.current += 1;
-      const flow = SIMULATED_FLOWS[index % SIMULATED_FLOWS.length];
       setFeed((rows) => [{
         id: index,
         from: flow.from.iso,
@@ -445,6 +553,7 @@ export default function ThreatMap({ countries, onCountryClick, height = 440, onB
     }, 1500);
     return () => {
       window.clearInterval(counter);
+      window.clearInterval(statsTimer);
       window.clearInterval(feeder);
     };
   }, []);
@@ -476,10 +585,9 @@ export default function ThreatMap({ countries, onCountryClick, height = 440, onB
     map.scrollZoom.setWheelZoomRate(2);
 
     // Decorative attacker → victim flow animation on its own canvas above the
-    // basemap. Independent of live statistics and map interactions.
+    // basemap. Each route respawns with new random endpoints after arriving.
     const flowCanvas = overlay.current;
     const flowCtx = flowCanvas?.getContext('2d') || null;
-    const started = performance.now();
     let flowsReady = false;
     let frame = 0;
     map.once('load', () => { flowsReady = true; });
@@ -500,7 +608,15 @@ export default function ThreatMap({ countries, onCountryClick, height = 440, onB
         flowCtx.clearRect(0, 0, width, heightPx);
         return;
       }
-      drawSimulatedFlows(flowCtx, map, width, heightPx, now - started);
+      const engine = flowEngine.current || (flowEngine.current = createFlowEngine(now));
+      for (let i = 0; i < engine.flows.length; i += 1) {
+        const flow = engine.flows[i];
+        if (now - flow.start >= flow.duration) {
+          engine.flows[i] = makeFlow(engine.nextId, now - Math.random() * 150);
+          engine.nextId += 1;
+        }
+      }
+      drawSimulatedFlows(flowCtx, map, width, heightPx, engine.flows, now);
     };
     frame = requestAnimationFrame(animateFlows);
 
@@ -572,8 +688,10 @@ export default function ThreatMap({ countries, onCountryClick, height = 440, onB
     };
   }, [countries]);
 
-  const maxAttacker = Math.max(1, ...SIM_ATTACKERS.map((row) => row.value));
-  const maxTarget = Math.max(1, ...SIM_TARGETS.map((row) => row.value));
+  const attackerRows = topRows(stats.attackers, 6);
+  const targetRows = topRows(stats.targets, 6);
+  const maxAttacker = Math.max(1, ...attackerRows.map((row) => row.value));
+  const maxTarget = Math.max(1, ...targetRows.map((row) => row.value));
   const reportedTop = [...countries].sort((a, b) => b.value - a.value).slice(0, 10);
   const maxReported = Math.max(1, ...reportedTop.map((row) => row.value));
 
@@ -598,12 +716,12 @@ export default function ThreatMap({ countries, onCountryClick, height = 440, onB
             <strong>{perSecond}</strong>
           </div>
           <div className="tmap-metric">
-            <span>Attacker countries</span>
-            <strong>{SIM_ATTACKERS.length}</strong>
+            <span>Active routes</span>
+            <strong>{ACTIVE_FLOW_COUNT}</strong>
           </div>
           <div className="tmap-metric">
-            <span>Targeted countries</span>
-            <strong>{SIM_TARGETS.length}</strong>
+            <span>Location pool</span>
+            <strong>{FLOW_HUBS.length}</strong>
           </div>
         </div>
       </div>
@@ -621,7 +739,7 @@ export default function ThreatMap({ countries, onCountryClick, height = 440, onB
             </div>
             <div className="threat-map-instruction">OpenCTI basemap · drag to pan · scroll to zoom · select a country</div>
             <div className="threat-map-simulated" title="Purely decorative animation; not live threat data">
-              <i /> Simulated flows · not live data
+              <i /> Simulated random flows · not live data
             </div>
           </div>
         </div>
@@ -653,7 +771,7 @@ export default function ThreatMap({ countries, onCountryClick, height = 440, onB
               <section className="tmap-panel">
                 <h4>Top attacking countries <span className="tmap-sim-tag">simulated</span></h4>
                 <ol className="tmap-list">
-                  {SIM_ATTACKERS.map((row, index) => (
+                  {attackerRows.map((row, index) => (
                     <li key={row.iso} className="tmap-row">
                       <span className="tmap-rank">{index + 1}</span>
                       <span className="tmap-iso" style={{ borderColor: row.color, color: row.color }}>{row.iso}</span>
@@ -670,7 +788,7 @@ export default function ThreatMap({ countries, onCountryClick, height = 440, onB
               <section className="tmap-panel">
                 <h4>Top targeted countries <span className="tmap-sim-tag">simulated</span></h4>
                 <ol className="tmap-list">
-                  {SIM_TARGETS.map((row, index) => (
+                  {targetRows.map((row, index) => (
                     <li key={row.iso} className="tmap-row">
                       <span className="tmap-rank">{index + 1}</span>
                       <span className="tmap-iso" style={{ borderColor: row.color, color: row.color }}>{row.iso}</span>
