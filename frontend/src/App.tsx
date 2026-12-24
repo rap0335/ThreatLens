@@ -161,7 +161,7 @@ export default function App({ username, onLogout, onPasswordChanged }: {
   else if (path.startsWith('/dashboards')) page = <Dashboards />;
   else if (path.startsWith('/investigations')) page = <InvestigationsPage />;
   else if (path.startsWith('/pir')) page = <PirPage />;
-  else if (path === '/sources/x/darkwebinformer') page = <div className="page"><XPosts /></div>;
+  else if (path.startsWith('/sources/x/')) page = <div className="page"><XPosts account={path.split('/')[3] || 'DarkWebInformer'} /></div>;
   else if (path.startsWith('/sources') || path.startsWith('/integrations')) page = <Sources />;
   else if (path.startsWith('/data/')) page = <DataPage path={path} />;
   else if (path.startsWith('/settings/')) page = <SettingsPage path={path} />;

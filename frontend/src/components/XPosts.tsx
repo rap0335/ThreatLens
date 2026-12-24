@@ -3,23 +3,27 @@ import { ExternalLink, Images, Radio } from 'lucide-react';
 import { api, type XFeedResponse } from '../api';
 import { formatDate, navigate } from '../router';
 
-export default function XPosts({ compact = false }: { compact?: boolean }) {
+export default function XPosts({ compact = false, account = 'DarkWebInformer' }: { compact?: boolean; account?: string }) {
+  const primary = account.toLowerCase() === 'darkwebinformer';
   const [feed, setFeed] = useState<XFeedResponse | null>(null);
   const [error, setError] = useState('');
   const [loadingMore, setLoadingMore] = useState(false);
   useEffect(() => {
     let active = true;
-    api.xFeed(compact ? 3 : 50).then((data) => { if (active) setFeed(data); })
+    setFeed(null);
+    (primary ? api.xFeed(compact ? 3 : 50) : api.xSource(account, compact ? 3 : 50))
+      .then((data) => { if (active) setFeed(data); })
       .catch(() => { if (active) setError('Unable to load collected X posts.'); });
     return () => { active = false; };
-  }, [compact]);
+  }, [compact, account, primary]);
 
   async function loadMore() {
     if (!feed || loadingMore) return;
     setLoadingMore(true);
     setError('');
     try {
-      const next = await api.xFeed(50, feed.posts.length);
+      const next = await (primary
+        ? api.xFeed(50, feed.posts.length) : api.xSource(account, 50, feed.posts.length));
       setFeed({ ...next, posts: [...feed.posts, ...next.posts] });
     } catch {
       setError('Could not load older posts. Please retry.');
@@ -28,13 +32,13 @@ export default function XPosts({ compact = false }: { compact?: boolean }) {
     }
   }
 
-  return <section className="panel x-post-feed" aria-label="DarkWebInformer collected posts">
+  return <section className="panel x-post-feed" aria-label={`${account} collected posts`}>
     <header className="panel-head">
-      <div><h3><Radio size={16} /> DarkWebInformer · X</h3>
-        <p>Collected post text and media · separate from imported CTI object counts</p></div>
+      <div><h3><Radio size={16} /> {feed?.name || account} · X</h3>
+        <p>{feed?.focus || 'Collected post text and media'} · separate from imported CTI object counts</p></div>
       {compact
-        ? <button type="button" className="link-btn" onClick={() => navigate('/sources/x/darkwebinformer')}>View posts →</button>
-        : <a className="link-btn" href="https://x.com/DarkWebInformer" target="_blank" rel="noopener noreferrer">
+        ? <button type="button" className="link-btn" onClick={() => navigate(`/sources/x/${account}`)}>View posts →</button>
+        : <a className="link-btn" href={`https://x.com/${account}`} target="_blank" rel="noopener noreferrer">
           View source <ExternalLink size={14} /></a>}
     </header>
     <div className="panel-body">
@@ -58,9 +62,9 @@ export default function XPosts({ compact = false }: { compact?: boolean }) {
             {post.media.length > 0 && <div className="x-media">
               {post.media.map((media, index) => <a href={post.url} target="_blank"
                 rel="noopener noreferrer" key={`${post.id}-${index}`} title={`View ${media.type} at source`}>
-                {media.url
-                  ? <img src={media.url} alt={media.alt || `${media.type} attached to this post`} loading="lazy" referrerPolicy="no-referrer" />
-                  : <span className="x-media-placeholder"><Images size={20} /> {media.type}</span>}
+                {media.local_url
+                  ? <img src={media.local_url} alt={media.alt || `${media.type} attached to this post`} loading="lazy" />
+                  : <span className="x-media-placeholder"><Images size={20} /> {media.type} · caching</span>}
                 {media.type !== 'photo' && <span className="x-media-type">{media.type}</span>}
               </a>)}
             </div>}

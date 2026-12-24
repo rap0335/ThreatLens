@@ -197,17 +197,20 @@ export interface SourcesResponse {
 
 export interface XFeedResponse {
   account: string;
+  name?: string;
+  focus?: string;
   profile_url: string;
   status: 'collected' | 'stale' | 'awaiting_browser_session';
   count: number;
   last_checked_at: number | null;
   last_new_count: number;
+  offset: number;
   posts: {
     id: string;
     text: string;
     created_at: string | null;
     url: string;
-    media: { type: string; url: string; alt: string }[];
+    media: { type: string; local_url: string | null; alt: string }[];
   }[];
 }
 
@@ -308,6 +311,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   xFeed: (limit = 50, offset = 0) =>
     request<XFeedResponse>(`/api/x/darkwebinformer?limit=${limit}&offset=${offset}`),
+  xSources: () => request<Omit<XFeedResponse, 'posts' | 'last_new_count'>[]>('/api/x/sources'),
+  xSource: (account: string, limit = 50, offset = 0) =>
+    request<XFeedResponse>(`/api/x/sources/${encodeURIComponent(account)}?limit=${limit}&offset=${offset}`),
   session: () => request<{ authenticated: boolean; username: string | null }>('/api/auth/session'),
   login: (username: string, password: string) =>
     request<{ authenticated: boolean; username: string }>('/api/auth/login', {

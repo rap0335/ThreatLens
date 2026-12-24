@@ -7,6 +7,7 @@ import KpiCard from '../components/KpiCard';
 import ChartCard from '../components/ChartCard';
 import ThreatMap from '../components/ThreatMap';
 import XPosts from '../components/XPosts';
+import XMoreSources from '../components/XMoreSources';
 import { areaOption, barOption, donutOption, heatmapOption, mapColor, roseOption } from '../charts';
 import { formatDate, formatNumber, goExplorer, navigate } from '../router';
 
@@ -197,6 +198,7 @@ export default function Overview() {
       </section>
 
       <XPosts compact />
+      <XMoreSources />
 
       <div className="chart-grid">
         <ChartCard title="Most Active Threats" subtitle="Threat actors, intrusion sets and campaigns by target relationships · click a bar to drill down" className="span-6">

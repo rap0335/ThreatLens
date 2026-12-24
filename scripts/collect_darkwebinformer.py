@@ -14,13 +14,13 @@ from playwright.sync_api import sync_playwright
 PROFILE_URL = "https://x.com/DarkWebInformer"
 
 
-def extract_page(page) -> list[dict]:
+def extract_page(page, account: str = "DarkWebInformer") -> list[dict]:
     return page.locator("article[data-testid='tweet']").evaluate_all(
-        """articles => articles.flatMap(article => {
+        """(articles, account) => articles.flatMap(article => {
           const time = article.querySelector('time');
           const link = time?.closest('a')?.getAttribute('href') || '';
-          const match = link.match(/\\/DarkWebInformer\\/status\\/([0-9]+)/i);
-          if (!match) return [];
+          const match = link.match(/^\\/([^/]+)\\/status\\/([0-9]+)$/i);
+          if (!match || match[1].toLowerCase() !== account.toLowerCase()) return [];
           const text = article.querySelector('[data-testid="tweetText"]')?.innerText || '';
           const media = [];
           for (const image of article.querySelectorAll('img[src*="pbs.twimg.com/media/"]')) {
@@ -30,10 +30,10 @@ def extract_page(page) -> list[dict]:
             media.push({ type: 'video', url: video.poster, alt: 'Video preview' });
           }
           return [{
-            id: match[1], text, created_at: time?.getAttribute('datetime') || null,
+            id: match[2], text, created_at: time?.getAttribute('datetime') || null,
             media: media.slice(0, 12),
           }];
-        })"""
+        })""", account
     )
 
 

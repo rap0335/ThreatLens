@@ -1,0 +1,8 @@
+[Unit]
+Description=Cache already collected X post images for ThreatLens
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/cti/threatlens-platform
+ExecStart=/usr/bin/python3 /home/cti/threatlens-platform/backend/cache_x_media.py --limit 150
+TimeoutStartSec=600

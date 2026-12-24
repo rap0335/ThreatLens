@@ -156,6 +156,23 @@ date windows, imports each completed window, and persists its position for
 safe resume. It stops rather than inventing records if X rate-limits or
 restricts search. Re-enable the 15-minute refresh task after the history pass.
 The portal loads older records 50 at a time.
+
+ThreatLens caches collected X images under the VM's private `data/x-media`
+directory and serves them from authenticated `/api/x/media/{sha256}` URLs.
+The viewer does not request X CDN images directly. A user-systemd
+`threatlens-x-media.timer` runs the bounded cache job every ten minutes; a
+missing or rejected image is shown as a placeholder, with a link to its
+attributed original post. Cached images are not OpenCTI objects.
+
+Additional allowlisted, separately attributed X sources are
+`@vxunderground` (malware), `@BleepinComputer` (security news),
+`@TheDFIRReport` (incident analysis), and `@abuse_ch` (abuse/IOC research).
+`scripts/sync_x_sources.py %LOCALAPPDATA%\ThreatLens\x-browser` collects
+visible authored posts from the same signed-in browser profile and imports
+their JSON to the VM. The existing 15-minute scheduled wrapper runs it
+sequentially after the primary collector. It must not run concurrently with
+the historical backfill. Only successfully collected feeds appear in
+the Integrations cards, and no external post increments CTI totals.
 | `OLLAMA_URL` | unset | When set, `/api/ai/chat` proxies to a local-only model |
 | `THREATLENS_AI_MODEL` | `qwen2.5:7b` | Local model name |
 

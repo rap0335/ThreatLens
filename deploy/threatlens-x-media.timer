@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh private ThreatLens X image cache
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=10min
+Persistent=true
+Unit=threatlens-x-media.service
+
+[Install]
+WantedBy=timers.target

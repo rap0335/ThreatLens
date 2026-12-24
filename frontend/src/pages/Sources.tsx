@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Activity, AlertCircle, CheckCircle2, Clock, Database, Layers, RefreshCw, ShieldCheck } from 'lucide-react';
 import { api } from '../api';
-import type { SourcesResponse } from '../api';
+import type { SourcesResponse, XFeedResponse } from '../api';
 import EChart from '../components/EChart';
 import ChartCard from '../components/ChartCard';
 import { donutOption } from '../charts';
@@ -26,6 +26,7 @@ export default function Sources() {
   const [data, setData] = useState<SourcesResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [xAccounts, setXAccounts] = useState<Omit<XFeedResponse, 'posts' | 'last_new_count'>[]>([]);
 
   const load = async () => {
     setLoading(true);
@@ -39,6 +40,7 @@ export default function Sources() {
     }
   };
   useEffect(() => { void load(); }, []);
+  useEffect(() => { api.xSources().then(setXAccounts).catch(() => setXAccounts([])); }, []);
 
   if (loading && !data) return <div className="page"><div className="skeleton panel-skeleton" style={{ height: 260 }} /></div>;
   if (error || !data) return <div className="page"><div className="error-banner"><div><strong>Unable to load integrations</strong><p>{error}</p></div><button className="btn" onClick={() => void load()}>Retry</button></div></div>;
@@ -118,6 +120,20 @@ export default function Sources() {
       </section>
 
       <XPosts compact />
+      {xAccounts.some((source) => source.count > 0) && <section className="panel">
+        <header className="panel-head"><div><h3>More X intelligence sources</h3>
+          <p>Browser-collected posts, attributed by account; never included in CTI object totals.</p></div></header>
+        <div className="panel-body integration-grid">
+          {xAccounts.filter((source) => source.count > 0).map((source) =>
+            <article className="integration-card" key={source.account}>
+              <h4>@{source.account}</h4><p className="integration-desc">{source.focus}</p>
+              <p>{formatNumber(source.count)} saved posts · {source.status === 'stale' ? 'refresh overdue' : 'collected'}</p>
+              <button type="button" className="integration-tab" onClick={() => navigate(`/sources/x/${source.account}`)}>
+                View collected posts
+              </button>
+            </article>)}
+        </div>
+      </section>}
 
       <div className="two-col sources-cols">
         <section className="panel">

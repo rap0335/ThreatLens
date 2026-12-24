@@ -26,6 +26,8 @@ from pydantic import BaseModel, Field
 from opencti import OpenCTIClient, OpenCTIError
 from auth import COOKIE_NAME, SESSION_SECONDS, SessionAuth
 from x_posts import feed as x_feed
+from x_media import media_path as x_media_path
+from x_sources import source_feed as x_source_feed, sources as x_sources
 
 APP_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.environ.get("THREATLENS_DATA_DIR", str(APP_DIR / "data")))
@@ -678,6 +680,28 @@ def integrations() -> dict[str, Any]:
 def darkwebinformer(limit: int = Query(50, ge=1, le=100),
                     offset: int = Query(0, ge=0, le=100000)) -> dict[str, Any]:
     return x_feed(DB_PATH, limit, offset)
+
+
+@app.get("/api/x/media/{key}")
+def x_media(key: str):
+    path = x_media_path(DB_PATH.parent / "x-media", key)
+    if not path:
+        raise HTTPException(status_code=404, detail="Media not cached")
+    return FileResponse(path)
+
+
+@app.get("/api/x/sources")
+def x_source_list() -> list[dict[str, Any]]:
+    return x_sources(DB_PATH)
+
+
+@app.get("/api/x/sources/{account}")
+def x_source(account: str, limit: int = Query(50, ge=1, le=100),
+             offset: int = Query(0, ge=0, le=100000)) -> dict[str, Any]:
+    try:
+        return x_source_feed(DB_PATH, account, limit, offset)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 

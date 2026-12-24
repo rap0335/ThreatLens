@@ -11,6 +11,7 @@ import urllib.parse
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator
+from x_media import local_url
 
 ACCOUNT = "DarkWebInformer"
 PROFILE = f"https://x.com/{ACCOUNT}"
@@ -42,9 +43,13 @@ def connect(database: Path) -> Iterator[sqlite3.Connection]:
 def _safe_media_url(raw: Any) -> str | None:
     if not isinstance(raw, str):
         return None
-    url = urllib.parse.urlparse(raw)
-    if url.scheme == "https" and url.hostname in MEDIA_HOSTS and not url.username:
-        return raw
+    try:
+        url = urllib.parse.urlparse(raw)
+        if (url.scheme == "https" and url.hostname in MEDIA_HOSTS
+                and not url.username and not url.password and url.port in {None, 443}):
+            return raw
+    except ValueError:
+        pass
     return None
 
 
@@ -128,7 +133,11 @@ def feed(database: Path, limit: int = 50, offset: int = 0) -> dict[str, Any]:
         "status": status,
         "posts": [
             {"id": row["id"], "text": row["text"], "created_at": row["created_at"],
-             "media": json.loads(row["media_json"]), "url": f"{PROFILE}/status/{row['id']}"}
+              "media": [
+                  {"type": media["type"], "alt": media.get("alt", ""),
+                   "local_url": local_url(database.parent / "x-media", media["url"])}
+                  for media in json.loads(row["media_json"])
+              ], "url": f"{PROFILE}/status/{row['id']}"}
             for row in rows
         ],
     }
