@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronRight, Loader2, Search, X } from 'lucide-react';
 import { api } from '../api';
 import type { EntityItem, EntityResponse } from '../api';
-import { findEntityTab, formatDate, groupForTab, navigate, useLocation } from '../router';
+import { explorerUrl, findEntityTab, formatDate, groupForTab, navigate, useLocation } from '../router';
 
 interface Props {
   slug: string;
@@ -22,9 +22,14 @@ function currentSearch(): string {
   return new URLSearchParams(window.location.search).get('search') || '';
 }
 
+function currentSource(): string {
+  return new URLSearchParams(window.location.search).get('source') || '';
+}
+
 export default function Explorer({ slug }: Props) {
   const location = useLocation();
   const [search, setSearch] = useState(currentSearch());
+  const [sourceKey, setSourceKey] = useState(currentSource());
   const [data, setData] = useState<EntityResponse | null>(null);
   const [items, setItems] = useState<EntityItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -35,15 +40,18 @@ export default function Explorer({ slug }: Props) {
 
   useEffect(() => {
     setSearch(currentSearch());
+    setSourceKey(currentSource());
+    setData(null);
+    setItems([]);
     setSelected(null);
   }, [slug, location]);
 
-  const load = async (query: string) => {
+  const load = async (query: string, source: string) => {
     const seq = ++requestSeq.current;
     setLoading(true);
     setError(null);
     try {
-      const res = await api.entities(slug, { search: query, limit: 40 });
+      const res = await api.entities(slug, { search: query, limit: 40, source: source || undefined });
       if (seq !== requestSeq.current) return;
       setData(res);
       setItems(res.items);
@@ -58,21 +66,23 @@ export default function Explorer({ slug }: Props) {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       const q = search.trim();
-      const url = `/explorer/${slug}${q ? `?search=${encodeURIComponent(q)}` : ''}`;
+      const url = explorerUrl(slug, sourceKey, q);
       if (window.location.pathname + window.location.search !== url) {
         window.history.replaceState({}, '', url);
       }
-      void load(q);
+      void load(q, sourceKey);
     }, 280);
     return () => window.clearTimeout(timer);
-  }, [slug, search]);
+  }, [slug, search, sourceKey]);
 
   const loadMore = async () => {
     if (!data?.next_cursor || loadingMore) return;
     const seq = requestSeq.current;
     setLoadingMore(true);
     try {
-      const res = await api.entities(slug, { search: search.trim(), limit: 40, after: data.next_cursor });
+      const res = await api.entities(slug, {
+        search: search.trim(), limit: 40, after: data.next_cursor, source: sourceKey || undefined,
+      });
       if (seq !== requestSeq.current) return;
       setItems((prev) => [...prev, ...res.items]);
       setData((prev) => ({ ...res, items: [...(prev?.items || []), ...res.items] }));
@@ -87,6 +97,12 @@ export default function Explorer({ slug }: Props) {
   const activeTab = findEntityTab(slug);
   const activeGroup = groupForTab(slug);
   const label = activeTab?.label || data?.label || data?.type || slug;
+  const sourceName = data?.source?.name || '';
+  const clearSource = () => {
+    setSourceKey('');
+    setData(null);
+    setItems([]);
+  };
 
   return (
     <div className="page">
@@ -95,9 +111,11 @@ export default function Explorer({ slug }: Props) {
           <span className="eyebrow">{activeGroup?.name || 'Explorer'}</span>
           <h1>{label}</h1>
           <p>
-            {activeTab
-              ? `Live ${activeTab.type} records combined across all connected sources`
-              : 'Searchable, combined entity view across all connected sources'}
+            {sourceName
+              ? `Live ${label.toLowerCase()} records associated with ${sourceName}`
+              : activeTab
+                ? `Live ${activeTab.type} records combined across all connected sources`
+                : 'Searchable, combined entity view across all connected sources'}
           </p>
         </div>
         {data && <div className="result-total"><strong>{data.total.toLocaleString()}</strong> {label.toLowerCase()}</div>}
@@ -112,7 +130,7 @@ export default function Explorer({ slug }: Props) {
               role="tab"
               aria-selected={tab.slug === slug}
               className={`tab-btn${tab.slug === slug ? ' active' : ''}`}
-              onClick={() => navigate(`/explorer/${tab.slug}`)}
+              onClick={() => navigate(explorerUrl(tab.slug, sourceKey || undefined))}
             >
               {tab.label}
             </button>
@@ -127,11 +145,20 @@ export default function Explorer({ slug }: Props) {
               role="tab"
               aria-selected={s === slug}
               className={`tab-btn${s === slug ? ' active' : ''}`}
-              onClick={() => navigate(`/explorer/${s}`)}
+              onClick={() => navigate(explorerUrl(s, sourceKey || undefined))}
             >
               {findEntityTab(s)?.label || s}
             </button>
           ))}
+        </div>
+      )}
+
+      {sourceKey && sourceName && (
+        <div className="source-filter-bar" role="status">
+          <span>Source filter: <strong>{sourceName}</strong> · showing {label.toLowerCase()} associated with this integration only</span>
+          <button type="button" className="btn" onClick={clearSource}>
+            <X size={13} /> Show all sources
+          </button>
         </div>
       )}
 
@@ -141,7 +168,7 @@ export default function Explorer({ slug }: Props) {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder={`Search ${label.toLowerCase()}…`}
+            placeholder={sourceName ? `Search ${label.toLowerCase()} from ${sourceName}…` : `Search ${label.toLowerCase()}…`}
             aria-label={`Search ${label}`}
           />
           {search && (
@@ -158,7 +185,7 @@ export default function Explorer({ slug }: Props) {
       {error && (
         <div className="error-banner">
           <div><strong>Unable to load {label}</strong><p>{error}</p></div>
-          <button className="btn" onClick={() => void load(search.trim())}>Retry</button>
+          <button className="btn" onClick={() => void load(search.trim(), sourceKey)}>Retry</button>
         </div>
       )}
 
@@ -222,10 +249,12 @@ export default function Explorer({ slug }: Props) {
                       <strong>No {label.toLowerCase()} found</strong>
                       <span>
                         {search
-                          ? `No results match “${search}”. Try a different search.`
+                          ? `No results match “${search}”${sourceName ? ` in ${sourceName}` : ''}. Try a different search.`
                            : data?.supported === false
                              ? 'This entity type is not currently queried by ThreatLens.'
-                             : `No ${label.toLowerCase()} are present in the current query results.`}
+                             : sourceName
+                               ? `No ${label.toLowerCase()} are associated with ${sourceName} for this category.`
+                               : `No ${label.toLowerCase()} are present in the current query results.`}
                       </span>
                     </div>
                   </td>

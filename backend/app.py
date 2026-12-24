@@ -528,9 +528,12 @@ def entities(
     search: str = Query(default="", max_length=200),
     limit: int = Query(default=40, ge=1, le=200),
     after: str | None = Query(default=None),
+    source: str | None = Query(default=None, max_length=80),
 ) -> dict[str, Any]:
     try:
-        return oc().entities(entity_type, search=search, limit=limit, after=after)
+        return oc().entities(entity_type, search=search, limit=limit, after=after, source=source)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except OpenCTIError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
 

@@ -42,6 +42,53 @@ class OpenCTIError(RuntimeError):
     pass
 
 
+# Attribution rules for the source-filtered Explorer. Connector-created objects
+# carry the importing organization as createdBy; MalwareBazaar tags records with
+# a source label instead. These keys are accepted by /api/entities/{type}?source=.
+SOURCE_FILTERS: dict[str, dict[str, Any]] = {
+    "ransomwarelive": {
+        "name": "Ransomware.live",
+        "identities": ["Ransomware.Live"],
+    },
+    "misp-server": {
+        "name": "MISP Server",
+        "identities": ["MISP"],
+    },
+    "misp-feed": {
+        "name": "MISP Feed - CIRCL OSINT",
+        "identities": ["ESET", "CIRCL", "MISP Feed - CIRCL OSINT"],
+    },
+    "malwarebazaar": {
+        "name": "MalwareBazaar Recent Additions",
+        "labels": ["malware-bazaar"],
+    },
+    "threat-intel-xyz": {
+        "name": "threat-intel.xyz Feed Catalog",
+        "identities": ["threat-intel.xyz"],
+    },
+    "mitre": {
+        "name": "MITRE ATT&CK",
+        "identities": ["The MITRE Corporation", "MITRE ATT&CK"],
+    },
+    "reference": {
+        "name": "Reference Datasets",
+        "identities": ["Filigran", "Reference Datasets"],
+    },
+    "openphish": {
+        "name": "OpenPhish Public Feed",
+        "identities": ["OpenPhish"],
+    },
+    "sslbl": {
+        "name": "abuse.ch SSL Blacklist",
+        "identities": ["Abuse.ch SSL Blacklist", "abuse.ch SSL Blacklist", "SSLBL"],
+    },
+    "misp-feed-metadata": {
+        "name": "MISP Feed Metadata",
+        "identities": ["MISP Feed Metadata"],
+    },
+}
+
+
 def clean_source_name(value: str | None) -> str:
     """Replace engine-vendor names in upstream source metadata for display."""
     name = (value or "").strip() or "Unknown"
@@ -152,8 +199,91 @@ class OpenCTIClient:
     """
 
     @staticmethod
-    def _fg(filters: list[dict[str, Any]]) -> dict[str, Any]:
-        return {"mode": "and", "filters": filters, "filterGroups": []}
+    def _fg(filters: list[dict[str, Any]], groups: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+        return {"mode": "and", "filters": filters, "filterGroups": groups or []}
+
+    def _identity_ids(self, names: list[str]) -> list[str]:
+        if not names:
+            return []
+
+        def build() -> list[str]:
+            ids: set[str] = set()
+            q = (
+                'query($search: String) { stixCoreObjects(types: ["Organization"], '
+                'search: $search, first: 25) { edges { node { id representative { main } } } } }'
+            )
+            for name in names:
+                data = self.graphql(q, {"search": name})
+                for edge in ((data.get("stixCoreObjects") or {}).get("edges") or []):
+                    node = edge.get("node") or {}
+                    main = (node.get("representative") or {}).get("main") or ""
+                    if main.casefold() == name.casefold() and node.get("id"):
+                        ids.add(str(node["id"]))
+            return sorted(ids)
+
+        key = "source-identities:" + "|".join(sorted(n.casefold() for n in names))
+        return self._cached(key, 300, build)
+
+    def _source_conditions(self, source_key: str) -> list[dict[str, Any]]:
+        spec = SOURCE_FILTERS.get(source_key) or {}
+        conditions: list[dict[str, Any]] = []
+        ids = self._identity_ids(list(spec.get("identities") or []))
+        if ids:
+            conditions.append({
+                "key": ["createdBy"], "values": ids, "operator": "eq", "mode": "or",
+            })
+        labels = list(spec.get("labels") or [])
+        if labels:
+            conditions.append({
+                "key": ["objectLabel"], "values": labels, "operator": "eq", "mode": "or",
+            })
+        return conditions
+
+    @staticmethod
+    def _source_filter_group(
+        conditions: list[dict[str, Any]], base: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        filters = list(base or [])
+        groups: list[dict[str, Any]] = []
+        if len(conditions) == 1:
+            filters.append(conditions[0])
+        elif len(conditions) > 1:
+            # Conditions within a source are alternatives (author OR label).
+            groups.append({"mode": "or", "filters": conditions, "filterGroups": []})
+        return {"mode": "and", "filters": filters, "filterGroups": groups}
+
+    def _source_count(self, source_key: str, entity_type: str = "", observable: bool = False) -> int:
+        """Count records for one integration and category, never the global catalog."""
+        try:
+            conditions = self._source_conditions(source_key)
+            if not conditions:
+                return 0
+            if observable:
+                types = ["Stix-Cyber-Observable"] if entity_type in ("", "Stix-Cyber-Observable") else [entity_type]
+                q = (
+                    'query($types: [String!], $filters: FilterGroup) { '
+                    'stixCyberObservables(types: $types, first: 1, filters: $filters) { '
+                    'pageInfo { globalCount } } }'
+                )
+                data = self.graphql(q, {
+                    "types": types,
+                    "filters": self._source_filter_group(conditions),
+                })
+                return int(((data.get("stixCyberObservables") or {}).get("pageInfo") or {}).get("globalCount") or 0)
+            base: list[dict[str, Any]] = []
+            if entity_type not in ("", "Stix-Core-Object"):
+                base.append({
+                    "key": ["entity_type"], "values": [entity_type], "operator": "eq", "mode": "or",
+                })
+            q = (
+                'query($filters: FilterGroup) { '
+                'stixCoreObjects(types: ["Stix-Core-Object"], first: 1, filters: $filters) { '
+                'pageInfo { globalCount } } }'
+            )
+            data = self.graphql(q, {"filters": self._source_filter_group(conditions, base)})
+            return int(((data.get("stixCoreObjects") or {}).get("pageInfo") or {}).get("globalCount") or 0)
+        except OpenCTIError:
+            return 0
 
     def _distribution(self, filters: list[dict[str, Any]], is_to: bool,
                       limit: int = 10) -> list[dict[str, Any]]:
@@ -293,15 +423,11 @@ class OpenCTIClient:
         scan: dict[str, Any],
         counts: dict[str, dict[str, int]],
         connectors: list[dict[str, Any]],
-        malware_bazaar_records: int,
+        malware_bazaar_core: int,
+        malware_bazaar_observables: int,
         malware_bazaar_artifacts: int,
     ) -> list[dict[str, Any]]:
-        """Return connector-wide coverage, not just report-author counts."""
-        report_counts = {str(x["name"]).lower(): int(x["value"]) for x in scan["sources"]}
-
-        def report_total(*names: str) -> int:
-            return sum(v for k, v in report_counts.items() if any(n in k for n in names))
-
+        """Return source-attributed coverage. Counts match the Explorer filters."""
         def connector(*names: str) -> dict[str, Any] | None:
             # Prefer an exact connector name, then fall back to an alias match.
             exact = next((c for c in connectors if c["name"].lower() in names), None)
@@ -310,51 +436,68 @@ class OpenCTIClient:
                 None,
             )
 
-        mitre = (
-            counts.get("Malware", {}).get("total", 0)
-            + counts.get("Intrusion-Set", {}).get("total", 0)
-            + counts.get("Attack-Pattern", {}).get("total", 0)
-            + counts.get("Tool", {}).get("total", 0)
-            + counts.get("Course-Of-Action", {}).get("total", 0)
-            + counts.get("Data-Source", {}).get("total", 0)
-            + counts.get("Data-Component", {}).get("total", 0)
-        )
-        mb_core = self._count_label("malware-bazaar", False)
-        mb_obs = self._count_label("malware-bazaar", True)
-        rows = [
-            ("Ransomware.live", ("ransomware.live",), report_total("ransomware.live"), "reports",
-             {"reports": report_total("ransomware.live")}),
-            ("threat-intel.xyz", ("threat-intel.xyz",), report_total("threat-intel.xyz"), "reports",
-             {"reports": report_total("threat-intel.xyz")}),
-            ("MISP Feed · CIRCL OSINT", ("misp feed", "circl"), report_total("eset"), "reports",
-             {"reports": report_total("eset")}),
-            ("MISP Server", ("misp",), 0, "published events",
-             {"reports": 0, "indicators": 0, "observables": 0}),
-            ("MalwareBazaar", ("malwarebazaar",), malware_bazaar_records, "labeled records",
-             {"core_objects": mb_core, "observables": mb_obs, "artifacts_subset": malware_bazaar_artifacts}),
-            ("MITRE ATT&CK", ("mitre",), mitre, "knowledge objects",
-             {k.lower().replace("-", "_"): counts.get(k, {}).get("total", 0)
-              for k in ("Malware", "Intrusion-Set", "Attack-Pattern", "Tool",
-                        "Course-Of-Action", "Data-Source", "Data-Component")}),
-            ("Reference Datasets", ("reference",), (
-                counts.get("Country", {}).get("total", 0)
-                + counts.get("Sector", {}).get("total", 0)
-                + counts.get("Organization", {}).get("total", 0)
-            ), "reference objects",
-             {k.lower(): counts.get(k, {}).get("total", 0)
-              for k in ("Country", "Sector", "Organization")}),
+        specs: list[tuple[str, str, tuple[str, ...], str, str, list[tuple[str, str, bool]]]] = [
+            ("ransomwarelive", "Ransomware.live", ("ransomware.live",), "records", "", [
+                ("reports", "Report", False), ("intrusion_sets", "Intrusion-Set", False),
+                ("country", "Country", False), ("sector", "Sector", False),
+            ]),
+            ("threat-intel-xyz", "threat-intel.xyz", ("threat-intel.xyz",), "records", "", [
+                ("reports", "Report", False), ("indicators", "Indicator", False),
+                ("observables", "Stix-Cyber-Observable", True),
+            ]),
+            ("misp-feed", "MISP Feed · CIRCL OSINT", ("misp feed", "circl"), "records", "", [
+                ("reports", "Report", False), ("indicators", "Indicator", False),
+                ("observables", "Stix-Cyber-Observable", True),
+            ]),
+            ("misp-server", "MISP Server", ("misp",), "records", "", [
+                ("reports", "Report", False), ("indicators", "Indicator", False),
+                ("observables", "Stix-Cyber-Observable", True),
+                ("intrusion_sets", "Intrusion-Set", False), ("malware", "Malware", False),
+            ]),
+            ("malwarebazaar", "MalwareBazaar", ("malwarebazaar",), "labeled records", "malwarebazaar", []),
+            ("mitre", "MITRE ATT&CK", ("mitre",), "knowledge objects", "", [
+                ("malware", "Malware", False), ("intrusion_set", "Intrusion-Set", False),
+                ("attack_pattern", "Attack-Pattern", False), ("tool", "Tool", False),
+                ("course_of_action", "Course-Of-Action", False), ("data_source", "Data-Source", False),
+                ("data_component", "Data-Component", False), ("campaign", "Campaign", False),
+            ]),
+            ("reference", "Reference Datasets", ("reference",), "reference objects", "", [
+                ("country", "Country", False), ("sector", "Sector", False),
+                ("organization", "Organization", False),
+            ]),
         ]
+        tasks = [(key, name, obj_key, etype, obs)
+                 for key, name, _, _, _, fields in specs for obj_key, etype, obs in fields]
+        measured: dict[tuple[str, str], int] = {}
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            futures = {
+                (key, obj_key): pool.submit(self._source_count, key, etype, obs)
+                for key, name, obj_key, etype, obs in tasks
+            }
+            for ident, future in futures.items():
+                measured[ident] = future.result()
         out = []
-        for name, aliases, value, unit, object_totals in rows:
+        for key, name, aliases, unit, custom, fields in specs:
+            if custom == "malwarebazaar":
+                mb_core = max(0, malware_bazaar_core - malware_bazaar_observables)
+                total = mb_core + malware_bazaar_observables
+                object_totals = {
+                    "core_objects": mb_core,
+                    "observables": malware_bazaar_observables,
+                    "artifacts_subset": malware_bazaar_artifacts,
+                }
+            else:
+                object_totals = {obj_key: measured.get((key, obj_key), 0) for obj_key, _, _ in fields}
+                total = sum(object_totals.values())
             c = connector(*aliases)
             out.append({
                 "name": name,
-                "value": int(value),
+                "value": int(total),
                 "unit": unit,
                 "active": bool(c and c.get("active")),
                 "status": (c or {}).get("status", "not_configured"),
                 "last_seen_at": (c or {}).get("last_seen_at"),
-                "total_records": int(value),
+                "total_records": int(total),
                 "object_totals": object_totals,
             })
         return out
@@ -428,9 +571,8 @@ class OpenCTIClient:
             malware = malware_f.result()
             scan = scan_f.result()
             connectors = connectors_f.result()
-            malware_bazaar_records = (
-                malware_bazaar_core_f.result() + malware_bazaar_obs_f.result()
-            )
+            malware_bazaar_core = malware_bazaar_core_f.result()
+            malware_bazaar_observables = malware_bazaar_obs_f.result()
             malware_bazaar_artifacts = malware_bazaar_artifacts_f.result()
 
         kpis = []
@@ -455,7 +597,8 @@ class OpenCTIClient:
             "malware": malware,
             "sources": scan["sources"],
             "source_coverage": self._source_coverage(
-                scan, counts, connectors, malware_bazaar_records, malware_bazaar_artifacts
+                scan, counts, connectors, malware_bazaar_core,
+                malware_bazaar_observables, malware_bazaar_artifacts,
             ),
             "timeline": scan["timeline"],
             "heatmap": scan["heatmap"],
@@ -566,10 +709,10 @@ class OpenCTIClient:
     """
 
     OBSERVABLE_QUERY = """
-    query($types: [String!], $first: Int, $after: ID, $search: String) {
+    query($types: [String!], $first: Int, $after: ID, $search: String, $filters: FilterGroup) {
       stixCyberObservables(
         types: $types, first: $first, after: $after, search: $search,
-        orderBy: created_at, orderMode: desc
+        orderBy: created_at, orderMode: desc, filters: $filters
       ) {
         pageInfo { globalCount hasNextPage endCursor }
         edges {
@@ -662,19 +805,37 @@ class OpenCTIClient:
         return {"group": "Explorer", "slug": slug, "label": type_or_slug, "type": type_or_slug, "query": query}
 
     def entities(self, type_or_slug: str, search: str = "", limit: int = 40,
-                 after: str | None = None) -> dict[str, Any]:
+                 after: str | None = None, source: str | None = None) -> dict[str, Any]:
         tab = self._resolve_tab(type_or_slug)
         entity_type = tab["type"]
         slug = tab["slug"]
         mode = tab.get("query", "core")
         first = max(1, min(limit, 200))
+        source = (source or "").strip() or None
+        source_conditions: list[dict[str, Any]] = []
+        if source:
+            if source not in SOURCE_FILTERS:
+                raise ValueError(f"Unknown integration source: {source}")
+            source_conditions = self._source_conditions(source)
+        source_meta = (
+            {"key": source, "name": SOURCE_FILTERS[source]["name"]} if source else None
+        )
+        empty = lambda supported: {
+            "type": entity_type, "slug": slug, "label": tab["label"],
+            "total": 0, "items": [], "next_cursor": None, "has_next": False,
+            "supported": supported, "source": source_meta,
+        }
         if mode == "none":
-            return {"type": entity_type, "slug": slug, "label": tab["label"],
-                    "total": 0, "items": [], "next_cursor": None, "has_next": False,
-                    "supported": False}
+            return empty(False)
+        # A known source with no matching identity/label is an accurate empty
+        # result, never an unfiltered global query.
+        if source and not source_conditions:
+            return empty(True)
 
         if mode == "observable":
             variables: dict[str, Any] = {"types": [entity_type], "first": first}
+            if source:
+                variables["filters"] = self._source_filter_group(source_conditions)
             if after:
                 variables["after"] = after
             if search.strip():
@@ -683,15 +844,16 @@ class OpenCTIClient:
             conn = data.get("stixCyberObservables") or {}
         else:
             variables = {"first": first}
+            base: list[dict[str, Any]] = []
             if entity_type not in ("Stix-Core-Object", "", None):
-                variables["filters"] = {
-                    "mode": "and",
-                    "filters": [{
-                        "key": ["entity_type"], "values": [entity_type],
-                        "operator": "eq", "mode": "or",
-                    }],
-                    "filterGroups": [],
-                }
+                base.append({
+                    "key": ["entity_type"], "values": [entity_type],
+                    "operator": "eq", "mode": "or",
+                })
+            if source:
+                variables["filters"] = self._source_filter_group(source_conditions, base)
+            elif base:
+                variables["filters"] = self._source_filter_group([], base)
             if after:
                 variables["after"] = after
             if search.strip():
@@ -710,6 +872,7 @@ class OpenCTIClient:
             "next_cursor": page.get("endCursor") if page.get("hasNextPage") else None,
             "has_next": bool(page.get("hasNextPage")),
             "supported": True,
+            "source": source_meta,
         }
 
     # --------------------------------------------------------------- catalog

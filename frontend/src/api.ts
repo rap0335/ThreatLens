@@ -80,6 +80,7 @@ export interface EntityResponse {
   next_cursor: string | null;
   has_next: boolean;
   supported?: boolean;
+  source?: { key: string; name: string } | null;
 }
 
 export interface CatalogTab {
@@ -341,11 +342,12 @@ export const api = {
       body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
     }),
   overview: () => request<OverviewData>('/api/overview'),
-  entities: (slug: string, params: { search?: string; limit?: number; after?: string } = {}) => {
+  entities: (slug: string, params: { search?: string; limit?: number; after?: string; source?: string } = {}) => {
     const q = new URLSearchParams();
     if (params.search) q.set('search', params.search);
     if (params.limit) q.set('limit', String(params.limit));
     if (params.after) q.set('after', params.after);
+    if (params.source) q.set('source', params.source);
     const qs = q.toString();
     return request<EntityResponse>(`/api/entities/${encodeURIComponent(slug)}${qs ? `?${qs}` : ''}`);
   },

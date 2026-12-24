@@ -7,6 +7,7 @@ import ChartCard from '../components/ChartCard';
 import { donutOption } from '../charts';
 import { useTheme } from '../theme';
 import { entitySlugForLabel, formatDate, formatNumber, goExplorer } from '../router';
+
 import { navigate } from '../router';
 import XPosts from '../components/XPosts';
 
@@ -75,7 +76,7 @@ export default function Sources() {
         <header className="panel-head">
           <div>
             <h3><Layers size={16} /> Integrated sources &amp; core tabs</h3>
-             <p>Tabs open the global entity catalog, not source-filtered records. Upstream feed counts are not imported objects.</p>
+             <p>Open a tab to view only records associated with that source and category. Upstream feed counts are not imported objects.</p>
           </div>
         </header>
         <div className="panel-body integration-grid">
@@ -108,7 +109,9 @@ export default function Sources() {
                     onClick={() => navigate('/sources/x/darkwebinformer')}>X feed</button>;
                   const slug = entitySlugForLabel(tab);
                   return slug ? (
-                    <button key={tab} type="button" className="integration-tab" onClick={() => goExplorer(slug)}>
+                    <button key={tab} type="button" className="integration-tab"
+                      aria-label={`View ${tab} from ${item.name}`}
+                      onClick={() => goExplorer(slug, undefined, item.key)}>
                       {tab}
                     </button>
                   ) : (

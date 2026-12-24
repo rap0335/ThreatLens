@@ -38,9 +38,16 @@ export function useLocation(): string {
   return loc;
 }
 
-export function goExplorer(slug: string, search?: string): void {
-  const q = search ? `?search=${encodeURIComponent(search)}` : '';
-  navigate(`/explorer/${slug}${q}`);
+export function explorerUrl(slug: string, source?: string | null, search?: string): string {
+  const params = new URLSearchParams();
+  if (source) params.set('source', source);
+  if (search) params.set('search', search);
+  const qs = params.toString();
+  return `/explorer/${slug}${qs ? `?${qs}` : ''}`;
+}
+
+export function goExplorer(slug: string, search?: string, source?: string | null): void {
+  navigate(explorerUrl(slug, source, search));
 }
 
 export function formatNumber(value: number): string {
